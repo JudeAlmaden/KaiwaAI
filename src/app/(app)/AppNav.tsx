@@ -14,6 +14,7 @@ import {
   GearSix,
   Sparkle,
   SidebarSimple,
+  Sword,
 } from "@phosphor-icons/react";
 import Kai from "../Kai";
 import LogoutButton from "../LogoutButton";
@@ -61,7 +62,7 @@ type NavLinkItem = {
   label: string;
   jp: string;
   icon: typeof House;
-  badge?: "unread" | "due";
+  badge?: "unread" | "due" | "duel";
 };
 
 const STUDY_NAV: NavLinkItem[] = [
@@ -70,6 +71,7 @@ const STUDY_NAV: NavLinkItem[] = [
   { href: "/review", label: "Review", jp: "復習", icon: ArrowsClockwise, badge: "due" },
   { href: "/study?tab=kanji", label: "Kanji", jp: "漢字", icon: BookBookmark },
   { href: "/study?tab=vocab", label: "Vocab", jp: "語彙", icon: BookOpen },
+  { href: "/duel", label: "Duels", jp: "決闘", icon: Sword, badge: "duel" },
 ];
 
 const SYSTEM_NAV: NavLinkItem[] = [
@@ -89,11 +91,13 @@ function NavTip({ label }: { label: string }) {
 function SidebarNav({
   pathname,
   dueCount,
+  duelActionCount,
   hasUnreadKai,
   collapsed,
 }: {
   pathname: string;
   dueCount: number | null;
+  duelActionCount: number | null;
   hasUnreadKai: boolean;
   collapsed: boolean;
 }) {
@@ -123,6 +127,7 @@ function SidebarNav({
             const Icon = item.icon;
             const isChat = item.badge === "unread" && hasUnreadKai && !active;
             const isDue = item.badge === "due" && dueCount !== null && dueCount > 0;
+            const isDuel = item.badge === "duel" && duelActionCount !== null && duelActionCount > 0;
 
             return (
               <Link
@@ -163,9 +168,21 @@ function SidebarNav({
                     </span>
                   ))}
 
+                {/* Duel action count pill */}
+                {isDuel &&
+                  (collapsed ? (
+                    <span className="absolute right-0.5 top-0.5 rounded-full bg-indigo-ai px-1 text-[9px] font-extrabold text-white ring-2 ring-card">
+                      {duelActionCount}
+                    </span>
+                  ) : (
+                    <span className="ml-auto rounded-full bg-indigo-ai/15 px-2 py-0.5 text-[10px] font-extrabold text-indigo-ai">
+                      {duelActionCount}
+                    </span>
+                  ))}
+
                 {!collapsed && (
                   <span
-                    className={`font-jp text-[11px] ${isDue ? "hidden" : "ml-auto"
+                    className={`font-jp text-[11px] ${isDue || isDuel ? "hidden" : "ml-auto"
                       } ${active ? "text-white/70" : "text-muted/40"}`}
                   >
                     {item.jp}
@@ -238,11 +255,20 @@ export function Sidebar({
   const pathname = usePathname();
   const hasUnreadKai = useUnreadKaiMessages();
   const [dueCount, setDueCount] = useState<number | null>(null);
+  const [duelActionCount, setDuelActionCount] = useState<number | null>(null);
 
   useEffect(() => {
     fetchProjectedMix()
       .then((mix) => {
         if (mix) setDueCount(mix.readyTotal);
+      })
+      .catch(() => { });
+    fetch("/api/duel")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.actionNeededCount === "number") {
+          setDuelActionCount(d.actionNeededCount);
+        }
       })
       .catch(() => { });
   }, [pathname]);
@@ -314,6 +340,7 @@ export function Sidebar({
           <SidebarNav
             pathname={pathname}
             dueCount={dueCount}
+            duelActionCount={duelActionCount}
             hasUnreadKai={hasUnreadKai}
             collapsed={collapsed}
           />

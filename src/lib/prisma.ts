@@ -2,7 +2,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import type { PoolConfig } from "pg";
 
-const PRISMA_SCHEMA_VERSION = 4; // Bump to force recreation of the global client (new pool settings)
+const PRISMA_SCHEMA_VERSION = 5; // Bump to force recreation of the global client (new VocabDuel models)
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;

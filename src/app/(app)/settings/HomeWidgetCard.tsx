@@ -36,7 +36,7 @@ export default function HomeWidgetCard() {
   function update(patch: Partial<WidgetConfig>) {
     const next = setWidgetConfig({ ...config, ...patch });
     setConfig(next);
-    import("@/plugins/app-blocker/definitions")
+    import("@/plugins/app-blocker")
       .then(({ AppBlocker }) => AppBlocker.setWidgetConfig?.(next))
       .catch(() => {});
   }

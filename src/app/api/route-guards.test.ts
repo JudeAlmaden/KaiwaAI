@@ -13,6 +13,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   "auth/login/route.ts": "signs in; no session exists yet",
   "auth/logout/route.ts": "clears a session that may already be gone",
   "auth/register/route.ts": "creates the account before a session exists",
+  "cron/duel-notify/route.ts": "scheduled job authenticated via CRON_SECRET bearer token",
 };
 
 function routeFiles(dir: string): string[] {

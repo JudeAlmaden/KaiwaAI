@@ -77,6 +77,13 @@ model User {
   strangerBlocksReceived StrangerBlock[]      @relation("StrangerBlocked")
   strangerReportsMade    StrangerReport[]     @relation("StrangerReporter")
   strangerReportsReceived StrangerReport[]    @relation("StrangerReported")
+
+  // ── Shared Vocabulary Duel ──
+  duelMatchesAsA          VocabDuelMatch[]             @relation("DuelPlayerA")
+  duelMatchesAsB          VocabDuelMatch[]             @relation("DuelPlayerB")
+  duelEntriesContributed  VocabDuelEntry[]
+  duelProgress            VocabDuelProgress[]
+  duelReviewLogs          VocabDuelReviewLog[]
 }
 
 // A reusable AI character. Kai ships as a built-in (seeded with a null userId);
@@ -781,4 +788,92 @@ model PushSubscription {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// ── Shared Vocabulary Duel ───────────────────────────────────────────────────
+// Two authenticated players build a shared Japanese vocabulary deck 2 words
+// per turn, with independent FSRS progress per participant and recall direction.
+
+model VocabDuelMatch {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  playerAId         String
+  playerA           User     @relation("DuelPlayerA", fields: [playerAId], references: [id], onDelete: Cascade)
+  playerBId         String?
+  playerB           User?    @relation("DuelPlayerB", fields: [playerBId], references: [id], onDelete: SetNull)
+  currentTurnUserId String?  // Whose turn it is to contribute 2 words (null until B joins -> B's turn)
+  turnNumber        Int      @default(1)
+  lastNotifiedTurn  Int?     // Prevents duplicate push notifications for the same turn
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  entries     VocabDuelEntry[]
+  reviewLogs  VocabDuelReviewLog[]
+
+  @@index([playerAId])
+  @@index([playerBId])
+}
+
+model VocabDuelEntry {
+  id                String         @id @default(cuid())
+  matchId           String
+  match             VocabDuelMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  turnNumber        Int
+  contributorId     String
+  contributor       User           @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+  word              String
+  reading           String         @default("")
+  meaning           String
+  hint              String         @default("")
+  associationPrompt String?        // Explicit personal association question for assoc_to_ja
+  distractors       String?        // JSON array of AI-generated { ja, en } distractors
+  createdAt         DateTime       @default(now())
+
+  progress   VocabDuelProgress[]
+  reviewLogs VocabDuelReviewLog[]
+
+  @@index([matchId, turnNumber])
+}
+
+model VocabDuelProgress {
+  id             String         @id @default(cuid())
+  entryId        String
+  entry          VocabDuelEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  direction      String         // "ja_to_en" | "en_to_ja" | "assoc_to_ja"
+  difficulty     Float          @default(5.0)
+  stability      Float          @default(0.4)
+  retrievability Float          @default(1.0)
+  interval       Int            @default(0)
+  repetitions    Int            @default(0)
+  lapses         Int            @default(0)
+  status         String         @default("new") // new | learning | known
+  nextReview     DateTime       @default(now())
+  lastReviewedAt DateTime?
+  pointsEarned   Int            @default(0)
+  correctCount   Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([entryId, userId, direction])
+  @@index([userId, nextReview])
+}
+
+model VocabDuelReviewLog {
+  id                   String         @id @default(cuid())
+  matchId              String
+  match                VocabDuelMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  entryId              String
+  entry                VocabDuelEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  userId               String
+  user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  direction            String
+  grade                Int            // 0=Again, 1=Hard, 2=Good, 3=Easy
+  retrievabilityBefore Float
+  pointsAwarded        Int
+  createdAt            DateTime       @default(now())
+
+  @@index([matchId, createdAt])
+  @@index([userId, createdAt])
 }
