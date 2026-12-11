@@ -220,11 +220,15 @@ class AppBlockerPlugin : Plugin() {
         val deck = call.getString("deck") ?: "mixed"
         val includeNew = call.getBoolean("includeNew") ?: true
         val emptyBehavior = call.getString("emptyBehavior") ?: "caught_up"
+        val theme = call.getString("theme") ?: "light"
+        val showReading = call.getBoolean("showReading") ?: true
 
         prefs.edit()
             .putString("widget_deck", deck)
             .putBoolean("widget_include_new", includeNew)
             .putString("widget_empty_behavior", emptyBehavior)
+            .putString("widget_theme", theme)
+            .putBoolean("widget_show_reading", showReading)
             .apply()
 
         FlashcardWidgetProvider.triggerRefresh(context)

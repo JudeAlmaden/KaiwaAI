@@ -20,6 +20,7 @@ export type SessionPlanId =
   | "active-intake"
   | "all-new"
   | "trouble-spots"
+  | "variety-mix"
   | "custom";
 
 export interface SessionPlan {
@@ -71,6 +72,14 @@ export const SESSION_PLANS: SessionPlan[] = [
     hint: "Targets stubborn cards you've stumbled on 5 or more times with short intervals.",
     studyMode: "leeches",
     learningRatio: 0,
+  },
+  {
+    id: "variety-mix",
+    label: "Variety Mix",
+    badge: "Whole Deck · Balanced",
+    hint: "Blends reviews, new words, and oldest-seen cards across your whole deck — great when nothing is due.",
+    studyMode: "all",
+    learningRatio: 0.3,
   },
 ];
 

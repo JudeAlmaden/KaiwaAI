@@ -2,11 +2,14 @@
 
 export type WidgetDeck = "mixed" | "vocab" | "kanji";
 export type WidgetEmptyBehavior = "caught_up" | "study_ahead";
+export type WidgetTheme = "light" | "dark";
 
 export type WidgetConfig = {
   deck: WidgetDeck;
   includeNew: boolean;
   emptyBehavior: WidgetEmptyBehavior;
+  theme: WidgetTheme;
+  showReading: boolean;
 };
 
 const STORAGE_KEY = "kaiwa_home_widget_config";
@@ -15,6 +18,8 @@ export const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
   deck: "mixed",
   includeNew: true,
   emptyBehavior: "caught_up",
+  theme: "light",
+  showReading: true,
 };
 
 export function getWidgetConfig(): WidgetConfig {
@@ -36,6 +41,14 @@ export function getWidgetConfig(): WidgetConfig {
         parsed.emptyBehavior === "study_ahead" || parsed.emptyBehavior === "caught_up"
           ? parsed.emptyBehavior
           : DEFAULT_WIDGET_CONFIG.emptyBehavior,
+      theme:
+        parsed.theme === "dark" || parsed.theme === "light"
+          ? parsed.theme
+          : DEFAULT_WIDGET_CONFIG.theme,
+      showReading:
+        typeof parsed.showReading === "boolean"
+          ? parsed.showReading
+          : DEFAULT_WIDGET_CONFIG.showReading,
     };
   } catch {
     return DEFAULT_WIDGET_CONFIG;

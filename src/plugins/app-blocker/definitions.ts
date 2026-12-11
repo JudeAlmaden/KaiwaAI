@@ -71,6 +71,8 @@ export interface AppBlockerPlugin {
     deck: string;
     includeNew: boolean;
     emptyBehavior: string;
+    theme?: string;
+    showReading?: boolean;
   }): Promise<void>;
 
   /**

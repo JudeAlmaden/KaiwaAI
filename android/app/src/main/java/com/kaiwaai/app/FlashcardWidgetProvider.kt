@@ -89,9 +89,32 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
         val revealed = prefs.getBoolean(KEY_REVEALED, false)
         val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
+        val theme = prefs.getString("widget_theme", "light") ?: "light"
+        val showReading = prefs.getBoolean("widget_show_reading", true)
+        val isDark = theme == "dark"
 
         val views = RemoteViews(context.packageName, R.layout.flashcard_widget)
+        views.setInt(
+            R.id.widget_root,
+            "setBackgroundResource",
+            if (isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
+        )
+        views.setTextColor(R.id.widget_front_text, if (isDark) 0xFFFAFAFA.toInt() else 0xFF111827.toInt())
+        views.setTextColor(R.id.widget_back_text, if (isDark) 0xFFD4D4D8.toInt() else 0xFF4B5563.toInt())
+        views.setTextColor(R.id.widget_deck_label, if (isDark) 0xFFA1A1AA.toInt() else 0xFF6B7280.toInt())
         views.setTextViewText(R.id.widget_deck_label, "KaiwaAI • ${deck.replaceFirstChar { it.uppercase() }}")
+        views.setTextViewText(
+            R.id.widget_due_badge,
+            if (queue.length() > 0) "${queue.length()} due" else ""
+        )
+
+        val openAppIntent = PendingIntent.getActivity(
+            context,
+            99,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_deck_label, openAppIntent)
 
         views.setOnClickPendingIntent(
             R.id.widget_refresh_btn,
@@ -112,7 +135,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         } else {
             val card = queue.getJSONObject(0)
             val front = card.optString("front", card.optString("word", card.optString("character", "")))
-            val reading = card.optString("reading", "")
+            val reading = if (showReading) card.optString("reading", "") else ""
             val meaning = card.optString("meaning", card.optString("english", ""))
             val back = listOf(reading, meaning).filter { it.isNotBlank() }.joinToString(" — ")
 
@@ -172,9 +195,9 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         val includeNew = prefs.getBoolean("widget_include_new", true)
 
         val endpoint = when (deck) {
-            "vocab" -> "$serverUrl/api/flashcards/review?includeNew=$includeNew"
-            "kanji" -> "$serverUrl/api/kanji/review?includeNew=$includeNew"
-            else -> "$serverUrl/api/review/mixed?includeNew=$includeNew"
+            "vocab" -> "$serverUrl/api/flashcards/review?includeNew=$includeNew&limit=20"
+            "kanji" -> "$serverUrl/api/kanji/review?includeNew=$includeNew&limit=20"
+            else -> "$serverUrl/api/review/mixed?includeNew=$includeNew&limit=20"
         }
 
         val response = NetworkUtils.get(endpoint, sessionCookie) ?: return
