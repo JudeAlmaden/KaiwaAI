@@ -18,6 +18,7 @@ import {
 } from "@phosphor-icons/react";
 import Kai from "../Kai";
 import LogoutButton from "../LogoutButton";
+import UserAvatar from "@/components/UserAvatar";
 import { fetchProjectedMix } from "@/lib/review/session-ready";
 import { useUnreadKaiMessages } from "@/hooks/useUnreadKaiMessages";
 import { useAppBlockerSupported } from "@/lib/app-blocker-platform";
@@ -247,9 +248,13 @@ const SIDEBAR_PREF_KEY = "kaiwa:sidebar-expanded";
 /** Desktop modern sidebar (lg+). */
 export function Sidebar({
   email,
+  name,
+  avatarUrl,
   streak,
 }: {
   email: string;
+  name?: string | null;
+  avatarUrl?: string | null;
   streak: number;
 }) {
   const pathname = usePathname();
@@ -352,12 +357,9 @@ export function Sidebar({
         {/* User + Streak + Logout card */}
         {collapsed ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-bg/60 p-2 backdrop-blur-sm">
-            <span
-              title={email}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-ai/30 to-indigo-ai/10 font-display text-xs font-extrabold uppercase text-indigo-ai ring-1 ring-indigo-ai/20"
-            >
-              {email.charAt(0)}
-            </span>
+            <Link href="/profile" title="Your Profile">
+              <UserAvatar name={name} email={email} avatarUrl={avatarUrl} size={32} shape="rounded" />
+            </Link>
             <span
               title={`${streak} day streak`}
               className="flex items-center gap-0.5 rounded-lg bg-amber/10 px-1.5 py-0.5 text-[10px] font-extrabold text-amber ring-1 ring-amber/20"
@@ -371,20 +373,19 @@ export function Sidebar({
         <div className="rounded-2xl border border-border bg-bg/60 p-3 backdrop-blur-sm">
           {/* Row 1 — Avatar + Name + Streak + Logout */}
           <div className="flex items-center gap-2.5">
-            {/* Avatar */}
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-ai/30 to-indigo-ai/10 font-display text-sm font-extrabold uppercase text-indigo-ai ring-1 ring-indigo-ai/20">
-              {email.charAt(0)}
-            </span>
+            <Link href="/profile" title="Edit Profile" className="flex min-w-0 flex-1 items-center gap-2.5 hover:opacity-85 transition-opacity">
+              <UserAvatar name={name} email={email} avatarUrl={avatarUrl} size={36} shape="rounded" />
 
-            {/* Name */}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold leading-tight text-foreground" title={email}>
-                {email.split("@")[0]}
-              </p>
-              <p className="truncate text-[10px] font-medium text-muted/60" title={email}>
-                {email}
-              </p>
-            </div>
+              {/* Name */}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold leading-tight text-foreground" title={name ?? email}>
+                  {name?.trim() || email.split("@")[0]}
+                </p>
+                <p className="truncate text-[10px] font-medium text-muted/60" title={email}>
+                  {email}
+                </p>
+              </div>
+            </Link>
 
             {/* Streak badge */}
             <span className="flex items-center gap-1 rounded-lg bg-amber/10 px-2 py-1 text-xs font-extrabold text-amber ring-1 ring-amber/20">
@@ -509,7 +510,17 @@ export function BottomTabs() {
 
 /** Mobile top bar with logo + streak. Hidden on lg+, inside a conversation,
  *  and on the chat hub (PageHeader already titles that screen). */
-export function MobileTopBar({ streak }: { streak: number }) {
+export function MobileTopBar({
+  streak,
+  name,
+  email,
+  avatarUrl,
+}: {
+  streak: number;
+  name?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+}) {
   const pathname = usePathname();
   if (isConversationRoute(pathname)) return null;
   if (pathname === "/chat") return null;
@@ -523,10 +534,15 @@ export function MobileTopBar({ streak }: { streak: number }) {
         <Kai size={26} />
         KaiwaAI
       </Link>
-      <span className="flex items-center gap-1 rounded-full bg-amber/10 px-3 py-1 text-sm font-bold text-amber">
-        <Fire size={16} weight="fill" />
-        {streak}
-      </span>
+      <div className="flex items-center gap-2">
+        <span className="flex items-center gap-1 rounded-full bg-amber/10 px-3 py-1 text-sm font-bold text-amber">
+          <Fire size={16} weight="fill" />
+          {streak}
+        </span>
+        <Link href="/profile" aria-label="Your Profile">
+          <UserAvatar name={name} email={email} avatarUrl={avatarUrl} size={32} />
+        </Link>
+      </div>
     </header>
   );
 }

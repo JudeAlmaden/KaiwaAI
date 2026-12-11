@@ -16,8 +16,8 @@ export async function GET() {
     },
     orderBy: { updatedAt: "desc" },
     include: {
-      playerA: { select: { id: true, name: true } },
-      playerB: { select: { id: true, name: true } },
+      playerA: { select: { id: true, name: true, avatarUrl: true } },
+      playerB: { select: { id: true, name: true, avatarUrl: true } },
       entries: {
         select: {
           id: true,
@@ -58,6 +58,7 @@ export async function GET() {
       isMyTurn,
       waitingForJoin: !m.playerBId,
       opponentName: opponent?.name ?? null,
+      opponentAvatarUrl: opponent?.avatarUrl ?? null,
       wordCount: m.entries.length,
       dueCount,
       nextDueAt: earliestFuture ? earliestFuture.toISOString() : null,

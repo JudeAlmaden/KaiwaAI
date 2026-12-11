@@ -14,17 +14,17 @@ export async function GET() {
         OR: [{ requesterId: user.id }, { addresseeId: user.id }],
       },
       include: {
-        requester: { select: { id: true, name: true, email: true } },
-        addressee: { select: { id: true, name: true, email: true } },
+        requester: { select: { id: true, name: true, email: true, avatarUrl: true } },
+        addressee: { select: { id: true, name: true, email: true, avatarUrl: true } },
       },
     }),
     prisma.friendship.findMany({
       where: { addresseeId: user.id, status: "pending" },
-      include: { requester: { select: { id: true, name: true, email: true } } },
+      include: { requester: { select: { id: true, name: true, email: true, avatarUrl: true } } },
     }),
     prisma.friendship.findMany({
       where: { requesterId: user.id, status: "pending" },
-      include: { addressee: { select: { id: true, name: true, email: true } } },
+      include: { addressee: { select: { id: true, name: true, email: true, avatarUrl: true } } },
     }),
   ]);
 

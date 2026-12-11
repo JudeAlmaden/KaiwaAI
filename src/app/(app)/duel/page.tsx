@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Plus, Sword } from "@phosphor-icons/react";
 import PageHeader from "../PageHeader";
+import UserAvatar from "@/components/UserAvatar";
 
 type MatchSummary = {
   id: string;
@@ -12,6 +13,7 @@ type MatchSummary = {
   isMyTurn: boolean;
   waitingForJoin: boolean;
   opponentName: string | null;
+  opponentAvatarUrl?: string | null;
   wordCount: number;
   dueCount: number;
   nextDueAt: string | null;
@@ -103,8 +105,14 @@ export default function DuelHubPage() {
               href={`/duel/${m.code}`}
               className="flex items-center justify-between gap-4 rounded-2xl border-2 border-border bg-card p-4 transition hover:border-indigo-ai hover:shadow-sm"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <UserAvatar
+                  name={m.opponentName}
+                  avatarUrl={m.opponentAvatarUrl}
+                  size={40}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
                   <span className="font-display text-base font-bold text-foreground truncate">
                     {m.opponentName ? `vs ${m.opponentName}` : "Waiting for friend to join"}
                   </span>
@@ -135,6 +143,7 @@ export default function DuelHubPage() {
                     </span>
                   )}
                 </p>
+                </div>
               </div>
               <ArrowRight size={18} weight="bold" className="text-indigo-ai shrink-0" />
             </Link>

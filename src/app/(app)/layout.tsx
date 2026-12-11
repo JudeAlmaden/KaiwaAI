@@ -31,10 +31,20 @@ export default async function AppLayout({
   return (
     <div className="flex h-dvh overflow-hidden">
       <OnboardingCheck />
-      <Sidebar email={user.email} streak={streak} />
+      <Sidebar
+        email={user.email}
+        name={user.name}
+        avatarUrl={user.avatarUrl}
+        streak={streak}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden pt-[var(--mobile-notch-offset,env(safe-area-inset-top,0px))] lg:pt-0">
-        <MobileTopBar streak={streak} />
+        <MobileTopBar
+          streak={streak}
+          name={user.name}
+          email={user.email}
+          avatarUrl={user.avatarUrl}
+        />
         <AppUpdateBanner />
         <OfflineBanner />
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">

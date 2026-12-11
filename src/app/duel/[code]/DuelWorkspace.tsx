@@ -24,6 +24,7 @@ import { formatRelativeDue } from "@/lib/review/session-ready";
 import type { DuelWordInput } from "@/lib/duel/queries";
 import WordContributionBuilder from "@/components/duel/WordContributionBuilder";
 import ShareDuelCard from "@/components/duel/ShareDuelCard";
+import UserAvatar from "@/components/UserAvatar";
 
 type ReviewCardItem = {
   entryId: string;
@@ -113,8 +114,8 @@ type DuelMatchState = {
   newWordToLearn: NewWordToLearn | null;
   friendSummary: FriendSummaryItem[];
   nextDueAt: string | null;
-  me: { id: string; name: string | null };
-  friend: { id: string; name: string | null } | null;
+  me: { id: string; name: string | null; avatarUrl?: string | null };
+  friend: { id: string; name: string | null; avatarUrl?: string | null } | null;
   myStats: PlayerStats;
   friendStats: PlayerStats | null;
   sharedStats: {
@@ -409,6 +410,12 @@ export default function DuelWorkspace({ code }: { code: string }) {
             >
               <ArrowLeft size={16} weight="bold" />
             </Link>
+            <div className="flex shrink-0 -space-x-2">
+              <UserAvatar name={match.me.name} avatarUrl={match.me.avatarUrl} size={30} className="ring-2 ring-card" />
+              {match.friend && (
+                <UserAvatar name={match.friend.name} avatarUrl={match.friend.avatarUrl} size={30} className="ring-2 ring-card" />
+              )}
+            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="font-display text-sm sm:text-base font-bold truncate">
@@ -1111,9 +1118,9 @@ export default function DuelWorkspace({ code }: { code: string }) {
             {/* Individual Comparison */}
             <div className="grid gap-3 sm:grid-cols-2">
               {[
-                { label: match.me.name ?? "You", stats: match.myStats, accent: true },
+                { href: "/profile", label: match.me.name ?? "You", avatarUrl: match.me.avatarUrl, stats: match.myStats, accent: true },
                 ...(match.friendStats && match.friend
-                  ? [{ label: match.friend.name ?? "Friend", stats: match.friendStats, accent: false }]
+                  ? [{ href: `/profile/${match.friend.id}`, label: match.friend.name ?? "Friend", avatarUrl: match.friend.avatarUrl, stats: match.friendStats, accent: false }]
                   : []),
               ].map((p) => (
                 <div
@@ -1122,8 +1129,11 @@ export default function DuelWorkspace({ code }: { code: string }) {
                     p.accent ? "border-indigo-ai/40 bg-indigo-ai/5" : "border-border bg-card"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold">{p.label}</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <Link href={p.href} className="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition-opacity">
+                      <UserAvatar name={p.label} avatarUrl={p.avatarUrl} size={32} />
+                      <h3 className="font-display text-base font-bold truncate">{p.label}</h3>
+                    </Link>
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-600">
                       <Flame size={12} weight="fill" /> {p.stats.streak}d
                     </span>

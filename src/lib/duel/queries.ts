@@ -165,8 +165,8 @@ export async function loadDuelState(code: string, viewerId: string) {
   let match = await prisma.vocabDuelMatch.findUnique({
     where: { code },
     include: {
-      playerA: { select: { id: true, name: true } },
-      playerB: { select: { id: true, name: true } },
+      playerA: { select: { id: true, name: true, avatarUrl: true } },
+      playerB: { select: { id: true, name: true, avatarUrl: true } },
       entries: {
         orderBy: [{ turnNumber: "desc" }, { createdAt: "asc" }],
         include: {
@@ -204,8 +204,8 @@ export async function loadDuelState(code: string, viewerId: string) {
       match = (await prisma.vocabDuelMatch.findUnique({
         where: { code },
         include: {
-          playerA: { select: { id: true, name: true } },
-          playerB: { select: { id: true, name: true } },
+          playerA: { select: { id: true, name: true, avatarUrl: true } },
+          playerB: { select: { id: true, name: true, avatarUrl: true } },
           entries: {
             orderBy: [{ turnNumber: "desc" }, { createdAt: "asc" }],
             include: {

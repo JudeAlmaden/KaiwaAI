@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export type Person = { id: string; name: string | null; email: string };
+export type Person = { id: string; name: string | null; email: string; avatarUrl?: string | null };
 export type FriendEntry = { friendshipId: string; user: Person };
 export type Invite = {
   memberId: string;
