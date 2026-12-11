@@ -7,7 +7,7 @@ type Props = {
   title: string;
   line: string;
   /** Which edge the tail sits on — pointing back at Kai. */
-  tail?: "up" | "left";
+  tail?: "up" | "down" | "left" | "none";
   /** Extra pill content under the text (e.g. streak chip). */
   children?: React.ReactNode;
   className?: string;
@@ -57,14 +57,18 @@ export default function KaiSpeechBubble({
         {children ? <div className="mt-1 flex justify-center">{children}</div> : null}
       </div>
       {/* tail pointing at Kai */}
-      <div
-        aria-hidden
-        className={
-          tail === "up"
-            ? "absolute -top-[7px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-l border-t border-indigo-ai/20 bg-white/95 backdrop-blur-md"
-            : "absolute -left-[7px] top-1/2 h-4 w-4 -translate-y-1/2 rotate-45 border-b border-l border-indigo-ai/20 bg-white/95 backdrop-blur-md"
-        }
-      />
+      {tail !== "none" && (
+        <div
+          aria-hidden
+          className={
+            tail === "up"
+              ? "absolute -top-[7px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-l border-t border-indigo-ai/20 bg-white/95 backdrop-blur-md"
+              : tail === "down"
+                ? "absolute -bottom-[7px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-b border-r border-indigo-ai/20 bg-white/95 backdrop-blur-md"
+                : "absolute -left-[7px] top-1/2 h-4 w-4 -translate-y-1/2 rotate-45 border-b border-l border-indigo-ai/20 bg-white/95 backdrop-blur-md"
+          }
+        />
+      )}
     </div>
   );
 }
