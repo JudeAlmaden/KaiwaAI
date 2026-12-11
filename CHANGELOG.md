@@ -5,6 +5,7 @@ All notable changes to KaiwaAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Configurable FSRS maximum interval (default 30 days) & existing-card clamp** — added `maxIntervalDays` (default `30`, range `7–365`) to `LearningConfig`, `FSRSScheduler`, `applyFsrsReview`, and `FsrsSettingsCard` (`14d`–`365d` selector), plus `POST /api/flashcards/clamp-intervals` and a **"Clamp existing > Nd"** button in Settings → Learning to pull existing 3,000-day cards back within the cap.
 - **Part-of-speech filter and next-review countdown on `/vocab` & `/review`** — added POS filter chips (`All types`, `noun`, `verb`, etc.) to `VocabFilterBar`, relative `Next review in ...` / `Due now` timing on `/vocab` cards (`VocabList`), and `Next review in ...` countdowns on `DailyQuestCard` and `KanjiQuestCard` when caught up (backed by `nextReviewAt` in `/api/review/composition`).
 - **Android home-screen flashcard widget & Settings → Mobile configuration** — added `HomeWidgetCard` in Settings → Mobile (`widget-config.ts`) to configure deck (`mixed`, `vocab`, `kanji`), new-card inclusion, and empty-queue behavior (`All caught up` vs `Study ahead`), synced to Android `SharedPreferences` via `AppBlockerPlugin.setWidgetConfig`. Added `FlashcardWidgetProvider.kt` and its widget layout/metadata to reveal and grade due cards directly from the home screen.
 - **Groq BYOK cross-provider fallback** — when `Auto-switch models` is enabled and all Gemini models/keys fail, `chat.ts` falls back to Groq (`llama-3.3-70b-versatile`) if a Groq API key is configured in `localStorage`.
@@ -14,9 +15,12 @@ All notable changes to KaiwaAI are documented in this file.
 - **Aligned `/chat` model registry and fallback ranking with Google AI Studio quotas** — replaced `gemini-3.5-flash` and `gemini-2.5-flash` with `gemini-3.5-flash-lite` (new default, 500 RPD), `gemini-4-hydrogen` (20 RPD), and `gemini-3.8-flash` (20 RPD), alongside `gemini-3.1-flash-lite` (500 RPD), `gemini-3-flash` (20 RPD), and `gemini-2.5-flash-lite` (20 RPD). `modelFallbackOrder()` now ranks 500-RPD Lite models ahead of 20-RPD models.
 - **Utility calls routed to 500-RPD Lite models** — `lookup.ts`, `summary.ts`, and `grammar-check.ts` now use `utilityFallbackOrder()` (`gemini-3.5-flash-lite` first) so background/utility requests do not consume 20-RPD chat quota.
 
+### Fixed
+- **App Guard study-ahead variety** — updated `ahead` queries in `/api/review/mixed`, `/api/flashcards/review`, and `/api/kanji/review` to order by `[{ lastReviewedAt: "asc" }, { nextReview: "asc" }]` so App Guard rotates across the whole deck instead of repeatedly pulling the same nearest-due slice.
+
 ### Technical
-- Modified: `src/lib/model-config.ts`, `src/lib/model-config.test.ts`, `src/lib/gemini/lookup.ts`, `src/lib/gemini/summary.ts`, `src/lib/grammar-check.ts`, `src/lib/gemini/chat.ts`
-- New: `src/lib/groq/client.ts`
+- Modified: `src/lib/model-config.ts`, `src/lib/model-config.test.ts`, `src/lib/gemini/lookup.ts`, `src/lib/gemini/summary.ts`, `src/lib/grammar-check.ts`, `src/lib/gemini/chat.ts`, `src/lib/fsrs/scheduler.ts`, `src/lib/fsrs/apply-review.ts`, `src/lib/learning-config.ts`, `src/app/(app)/settings/FsrsSettingsCard.tsx`, `src/app/(app)/review/hooks/useReviewQueue.ts`, `src/app/api/review/mixed/route.ts`, `src/app/api/flashcards/review/route.ts`, `src/app/api/kanji/review/route.ts`
+- New: `src/lib/groq/client.ts`, `src/app/api/flashcards/clamp-intervals/route.ts`
 - Tests: `npm run lint` clean, `npm run test` 119 files / 1087 tests passing
 
 ## [2.8.2] - 2026-11-27

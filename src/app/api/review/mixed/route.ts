@@ -168,7 +168,7 @@ export async function GET(req: Request) {
               : [STUDIED_CARD_WHERE],
           },
           include: { word: true, wordForm: true, phrase: true },
-          orderBy: [{ nextReview: "asc" }],
+          orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
           take: fetchLimit,
         }),
         prisma.userKanji.findMany({
@@ -180,7 +180,7 @@ export async function GET(req: Request) {
               : [STUDIED_CARD_WHERE],
           },
           include: { kanji: true },
-          orderBy: [{ nextReview: "asc" }],
+          orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
           take: fetchLimit,
         }),
       ]);

@@ -7,6 +7,7 @@ import type { FuriganaMode, ReviewDirection } from "./review/types";
 
 export interface LearningConfig {
   desiredRetention: number;
+  maxIntervalDays: number;
   newPerSession: number; // Fixed intake of new cards per session (default: 3)
   maxLearningPool: number; // Max in-progress learning cards before pausing new cards (default: 20, 0 = unlimited)
   defaultDirection: ReviewDirection;
@@ -18,6 +19,7 @@ const STORAGE_KEY = "kaiwa.learning-config";
 
 export const DEFAULT_LEARNING_CONFIG: LearningConfig = {
   desiredRetention: 0.9,
+  maxIntervalDays: 30,
   newPerSession: 3,
   maxLearningPool: 20,
   defaultDirection: "mixed",
@@ -27,6 +29,10 @@ export const DEFAULT_LEARNING_CONFIG: LearningConfig = {
 
 function clampRetention(n: number): number {
   return Math.max(0.7, Math.min(0.98, n));
+}
+
+export function clampMaxIntervalDays(n: number): number {
+  return Math.max(7, Math.min(365, Math.round(n)));
 }
 
 export function getLearningConfig(): LearningConfig {
@@ -40,6 +46,9 @@ export function getLearningConfig(): LearningConfig {
       ...parsed,
       desiredRetention: clampRetention(
         parsed.desiredRetention ?? DEFAULT_LEARNING_CONFIG.desiredRetention
+      ),
+      maxIntervalDays: clampMaxIntervalDays(
+        parsed.maxIntervalDays ?? DEFAULT_LEARNING_CONFIG.maxIntervalDays
       ),
       newPerSession: Math.max(
         0,
@@ -62,6 +71,9 @@ export function setLearningConfig(updates: Partial<LearningConfig>): LearningCon
   const next = { ...getLearningConfig(), ...updates };
   if (updates.desiredRetention !== undefined) {
     next.desiredRetention = clampRetention(updates.desiredRetention);
+  }
+  if (updates.maxIntervalDays !== undefined) {
+    next.maxIntervalDays = clampMaxIntervalDays(updates.maxIntervalDays);
   }
   if (typeof window !== "undefined") {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));

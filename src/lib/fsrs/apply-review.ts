@@ -1,6 +1,11 @@
 import type { ReviewGrade } from "@/lib/srs";
 import type { CardStatus } from "@/lib/types";
-import { createScheduler, type FSRSOptions, type ReviewGrade as FSRSGrade } from "./scheduler";
+import {
+  createScheduler,
+  DEFAULT_MAX_INTERVAL_DAYS,
+  type FSRSOptions,
+  type ReviewGrade as FSRSGrade,
+} from "./scheduler";
 import { createConverter } from "./converter";
 import { FallbackHandler } from "./fallback";
 import { getServerDesiredRetention, parseDesiredRetention } from "@/lib/learning-config";
@@ -53,6 +58,7 @@ export interface ApplyReviewInput {
   grade: ReviewGrade;
   cardType: "flashcard" | "kanji";
   desiredRetention?: number;
+  maxIntervalDays?: number;
   /**
    * A blocked-app session: grade 0 still reschedules, but it is not counted as a
    * lapse. Being interrupted into your hardest cards must not push a card toward
@@ -140,7 +146,10 @@ export function applyFsrsReview(input: ApplyReviewInput): ReviewUpdatePayload {
   const firstLearnedAt =
     grade > 0 && card.repetitions === 0 && !card.firstLearnedAt ? now : undefined;
 
-  let fsrsOptions: FSRSOptions = { desiredRetention: retention };
+  let fsrsOptions: FSRSOptions = {
+    desiredRetention: retention,
+    maxIntervalDays: input.maxIntervalDays ?? DEFAULT_MAX_INTERVAL_DAYS,
+  };
   const lapseDecay = computeLapseDecay(card, grade);
 
   if (isEarly) {
