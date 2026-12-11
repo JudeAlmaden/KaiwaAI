@@ -51,7 +51,7 @@ export default function MobileNotchCard() {
       </div>
 
       {/* Auto / Manual toggle */}
-      <div className="mt-4 flex flex-wrap gap-1.5">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
         <button
           type="button"
           onClick={() => updateOffset(null)}
