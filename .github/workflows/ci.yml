@@ -55,7 +55,7 @@ jobs:
   release:
     name: Build APK & Release
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
           fi
 
       - name: Create fallback web assets for cap sync
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/dev' || steps.version_check.outputs.skip != 'true'
         run: |
           mkdir -p out
           cat > out/index.html <<'HTML'
@@ -139,19 +139,19 @@ jobs:
           HTML
 
       - uses: actions/setup-java@v4
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/dev' || steps.version_check.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: 21
 
       - name: Sync Capacitor
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/dev' || steps.version_check.outputs.skip != 'true'
         env:
           CAPACITOR_SERVER_URL: "https://kaiwa-ai.vercel.app"
         run: npx cap sync android
 
       - name: Decode and verify keystore
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/dev' || steps.version_check.outputs.skip != 'true'
         env:
           KEYSTORE_HEX: ${{ secrets.KEYSTORE_HEX }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -252,7 +252,7 @@ jobs:
           PY
 
       - name: Build signed release APK
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/dev' || steps.version_check.outputs.skip != 'true'
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon --max-workers=2
         working-directory: android
         env:
@@ -260,7 +260,7 @@ jobs:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError"
 
       - name: Extract changelog for this version
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/main' && steps.version_check.outputs.skip != 'true'
         id: changelog
         run: |
           node -e '
@@ -285,7 +285,7 @@ jobs:
           ' "${{ steps.ver.outputs.version }}"
 
       - name: Create GitHub Release with APK
-        if: steps.version_check.outputs.skip != 'true'
+        if: github.ref == 'refs/heads/main' && steps.version_check.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ steps.ver.outputs.version }}"

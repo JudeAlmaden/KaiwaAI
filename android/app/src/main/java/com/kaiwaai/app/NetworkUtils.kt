@@ -4,8 +4,62 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 
 object NetworkUtils {
+
+    /**
+     * Performs a GET request with the given cookie and returns the response body,
+     * or null on any failure.
+     */
+    fun get(url: String, sessionCookie: String): String? {
+        return try {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 15000
+                setRequestProperty("Cookie", sessionCookie)
+            }
+            try {
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                stream?.bufferedReader()?.use { it.readText() }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Performs a JSON POST request with the given cookie and returns the response body,
+     * or null on any failure.
+     */
+    fun post(url: String, body: String, sessionCookie: String): String? {
+        return try {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 15000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Cookie", sessionCookie)
+            }
+            try {
+                OutputStreamWriter(connection.outputStream, "UTF-8").use { it.write(body) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                stream?.bufferedReader()?.use { it.readText() }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     fun isNetworkAvailable(context: Context): Boolean {
         return try {
