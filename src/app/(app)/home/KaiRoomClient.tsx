@@ -8,6 +8,7 @@ import {
   Cards,
   ChatCircleText,
   Fire,
+  ImageSquare,
   Sparkle,
   SpeakerHigh,
 } from "@phosphor-icons/react";
@@ -24,12 +25,33 @@ import {
 } from "@/lib/kai-mood";
 import type { DailyWord } from "@/lib/kai-word";
 import { formatComposition } from "@/lib/review/composition";
-import { fetchProjectedMix, type ProjectedMix } from "@/lib/review/session-ready";
+import {
+  fetchProjectedMix,
+  formatRelativeDue,
+  type ProjectedMix,
+} from "@/lib/review/session-ready";
 import { canSpeak, speakJa } from "@/lib/speak";
 import KaiAvatar, { type KaiAvatarHandle } from "./KaiAvatar";
-import KaiSpeechBubble from "./KaiSpeechBubble";
 
 type Phase = "greeting" | "base" | "transient";
+
+type HomePortraitChoice =
+  | "auto"
+  | "greeting_wave"
+  | "studying"
+  | "snack_break"
+  | "cozy_tea"
+  | "night_stars";
+
+const KAI_PORTRAITS: { id: HomePortraitChoice; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "greeting_wave", label: "Wave" },
+  { id: "studying", label: "Study" },
+  { id: "snack_break", label: "Snack" },
+  { id: "cozy_tea", label: "Tea" },
+  { id: "night_stars", label: "Night" },
+];
+const PORTRAIT_KEY = "kaiwa_home_portrait";
 
 function CountUp({ target, suffix = "" }: { target: number; suffix?: string }) {
   const [count, setCount] = useState(target);
@@ -241,39 +263,18 @@ function GameButton({
   );
 }
 
-/** One card from your own deck, rotated daily — tap the speaker to hear it. */
-function WordOfMoment({ moment }: { moment: DailyWord }) {
-  return (
-    <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-indigo-ai/25 bg-white/95 py-1 pl-3 pr-1.5 shadow-md backdrop-blur">
-      <span className="font-jp text-sm font-bold text-foreground">{moment.surface}</span>
-      {moment.reading && moment.reading !== moment.surface ? (
-        <span className="font-jp text-[11px] text-muted">{moment.reading}</span>
-      ) : null}
-      {moment.meaning ? (
-        <span className="max-w-[10rem] truncate text-[11px] font-semibold text-muted">
-          {moment.meaning}
-        </span>
-      ) : null}
-      {canSpeak() ? (
-        <button
-          type="button"
-          onClick={() => speakJa(moment.surface)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-ai/10 text-indigo-ai transition-colors hover:bg-indigo-ai/20"
-          title="Hear it"
-          aria-label={`Hear ${moment.surface}`}
-        >
-          <SpeakerHigh size={12} weight="bold" />
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export default function KaiRoomClient({ initialStats }: { initialStats: DashboardStats }) {
   const [stats, setStats] = useState<DashboardStats | null>(initialStats);
   const [moment, setMoment] = useState<DailyWord | null>(null);
   const [mix, setMix] = useState<ProjectedMix | null>(null);
   const [phase, setPhase] = useState<Phase>("greeting");
+  const [portraitChoice, setPortraitChoice] = useState<HomePortraitChoice>(() => {
+    if (typeof window === "undefined") return "auto";
+    const saved = localStorage.getItem(PORTRAIT_KEY);
+    return KAI_PORTRAITS.some((p) => p.id === saved)
+      ? (saved as HomePortraitChoice)
+      : "auto";
+  });
   const [transient, setTransient] = useState<{ mood: "celebrate" | "poke" | "pet"; id: number } | null>(null);
   const transientId = useRef(0);
   const avatar = useRef<KaiAvatarHandle | null>(null);
@@ -382,17 +383,21 @@ export default function KaiRoomClient({ initialStats }: { initialStats: Dashboar
 
   return (
     <div className="relative flex flex-1 flex-col min-h-full overflow-hidden bg-gradient-to-b from-[#fffaf8] via-white to-[#fff1f5] lg:min-h-0 lg:overflow-hidden">
-      {/* Kai IS the room: full-bleed portrait at every breakpoint, tappable */}
+      {/* Kai IS the room: full-bleed portrait, tappable */}
       <div className="absolute inset-0">
         <KaiAvatar
-          portrait={portraitOverride ?? MOOD_PORTRAIT[mood]}
+          portrait={
+            portraitChoice === "auto"
+              ? (portraitOverride ?? MOOD_PORTRAIT[mood])
+              : portraitChoice
+          }
           tempo={tempo}
           onChange={onAvatarChange}
         />
         {/* readability scrim so HUD, bubble, and quests stay legible */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/75 via-white/35 to-white/85"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/75 via-transparent to-white/90"
         />
       </div>
 
@@ -407,6 +412,22 @@ export default function KaiRoomClient({ initialStats }: { initialStats: Dashboar
             <div className="h-11 w-36 animate-pulse rounded-full bg-white/80" />
           )}
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const idx = KAI_PORTRAITS.findIndex((p) => p.id === portraitChoice);
+                const next = KAI_PORTRAITS[(idx + 1) % KAI_PORTRAITS.length].id;
+                setPortraitChoice(next);
+                if (typeof window !== "undefined") localStorage.setItem(PORTRAIT_KEY, next);
+              }}
+              title="Switch Kai portrait"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-white/80 bg-white/85 px-2.5 text-[11px] font-bold text-foreground shadow-sm backdrop-blur transition hover:border-indigo-ai cursor-pointer"
+            >
+              <ImageSquare size={14} weight="duotone" className="text-indigo-ai" />
+              <span className="hidden sm:inline">
+                {KAI_PORTRAITS.find((p) => p.id === portraitChoice)?.label}
+              </span>
+            </button>
             <HudPill
               tone="amber"
               icon={<Fire size={14} weight="fill" className="text-amber" />}
@@ -422,108 +443,148 @@ export default function KaiRoomClient({ initialStats }: { initialStats: Dashboar
           </div>
         </div>
 
-        {/* ── Kai (the room itself) ─────────────────────────────── */}
+        {/* ── Compact greeting + daily word strip ────────────────── */}
+        <div className="pointer-events-auto relative z-20 mt-2 flex flex-shrink-0 flex-wrap items-center justify-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/85 px-3.5 py-1.5 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">
+            <span className="font-display text-indigo-ai">{bubbleTitle}</span>
+            {moment && (
+              <>
+                <span className="text-border">·</span>
+                <span className="font-jp font-bold">{moment.surface}</span>
+                {moment.meaning && (
+                  <span className="max-w-[9rem] truncate text-[11px] font-medium text-muted">
+                    {moment.meaning}
+                  </span>
+                )}
+                {canSpeak() && (
+                  <button
+                    type="button"
+                    onClick={() => speakJa(moment.surface)}
+                    aria-label={`Listen to ${moment.surface}`}
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-ai/10 text-indigo-ai transition hover:bg-indigo-ai/20 cursor-pointer"
+                  >
+                    <SpeakerHigh size={12} weight="fill" />
+                  </button>
+                )}
+                <Link
+                  href="/chat"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-indigo-ai px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:brightness-105"
+                >
+                  Practice <ArrowRight size={10} weight="bold" />
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* ── Kai (open space over her portrait) ────────────────── */}
         <div className="min-h-0 w-full flex-1" />
 
-        {/* ── Speech bubble ──────────────────────────────────────── */}
-        <div className="relative z-20 w-full flex-shrink-0 pb-1 sm:mx-auto sm:max-w-2xl">
-          <KaiSpeechBubble tail="up" title={bubbleTitle} line={bubble.line}>
-            {phase !== "greeting" && streak > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber/15 px-3 py-1">
-                <Fire size={12} weight="fill" className="text-amber" />
-                <span className="text-[11px] font-black text-amber">{streak} day streak</span>
-              </span>
-            )}
-          </KaiSpeechBubble>
-          {moment && phase !== "greeting" ? (
-            <div className="mt-2 flex justify-center">
-              <WordOfMoment moment={moment} />
-            </div>
-          ) : null}
-        </div>
-
-        {/* ── Quest bar ──────────────────────────────────────────── */}
-        <div className="pointer-events-auto flex-shrink-0 pb-1.5 pt-1">
-          <div className="mb-1 flex items-center gap-1 px-1">
-            <Sparkle size={11} weight="fill" className="text-amber" />
-            <span className="text-[10px] font-black uppercase tracking-wider text-muted">
-              Today&apos;s quests
-            </span>
-          </div>
-          <div className="flex gap-2 sm:gap-2.5 lg:gap-3">
-            <Quest
-              done={questReviewDone}
-              label={
-                readyCount > 0
-                  ? `Review ${readyCount} card${readyCount === 1 ? "" : "s"}`
-                  : "Reviews cleared"
-              }
-              href="/review"
-              cta="Review"
-            />
-            <Quest
-              done={questChatDone}
-              label={questChatDone ? "Chatted with Kai" : "Send a message to Kai"}
-              href="/chat"
-              cta="Chat"
-            />
-          </div>
-        </div>
-
-        {/* ── Game buttons ───────────────────────────────────────── */}
+        {/* ── Frosted bottom dock: quests, actions & stats ───────── */}
         <div className="pointer-events-auto flex-shrink-0 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-4">
-          <div className="flex gap-2 sm:gap-2.5 lg:gap-3">
-            <GameButton
-              href="/review"
-              primary={reviewFirst}
-              title="Review Cards"
-              subtitle={
-                ready
-                  ? mix
-                    ? mix.readyTotal > 0
-                      ? formatComposition({
-                          newCount: mix.readyNew,
-                          reviewCount: mix.readyReview,
-                        })
-                      : "All caught up!"
-                    : "—"
-                  : "—"
-              }
-              icon={<Cards size={18} weight="fill" className={reviewFirst ? "text-white" : "text-indigo-ai"} />}
-            />
-            <GameButton
-              href="/chat"
-              primary={!reviewFirst}
-              title="Chat with Kai"
-              subtitle="Practice conversation"
-              icon={
-                <ChatCircleText
-                  size={18}
-                  weight="fill"
-                  className={reviewFirst ? "text-indigo-ai" : "text-white"}
-                />
-              }
-            />
-          </div>
-
-          {/* compact stats footer */}
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted">
-            <div className="flex items-center gap-1.5">
-              <div className="h-2 w-2 rounded-full bg-indigo-ai" />
-              <span className="font-bold text-foreground">
-                <CountUp target={stats?.vocab.known ?? 0} />
-              </span>
-              <span>vocab</span>
-            </div>
-            {stats?.masteredCount && stats.masteredCount > 0 ? (
-              <div className="flex items-center gap-1.5">
-                <div className="h-2 w-2 rounded-full bg-amber" />
-                <span className="font-bold text-foreground">
-                  <CountUp target={stats.masteredCount} />
+          <div className="rounded-3xl border border-white/80 bg-white/75 p-3 shadow-lg shadow-indigo-ai/5 backdrop-blur-md sm:p-3.5">
+            {/* Quest bar */}
+            <div className="pb-2">
+              <div className="mb-1 flex items-center gap-1 px-1">
+                <Sparkle size={11} weight="fill" className="text-amber" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-muted">
+                  Today&apos;s quests
                 </span>
-                <span>mastered</span>
               </div>
-            ) : null}
+              <div className="flex gap-2 sm:gap-2.5 lg:gap-3">
+                <Quest
+                  done={questReviewDone}
+                  label={
+                    readyCount > 0
+                      ? `Review ${readyCount} card${readyCount === 1 ? "" : "s"}`
+                      : "Reviews cleared"
+                  }
+                  href="/review"
+                  cta="Review"
+                />
+                <Quest
+                  done={questChatDone}
+                  label={questChatDone ? "Chatted with Kai" : "Send a message to Kai"}
+                  href="/chat"
+                  cta="Chat"
+                />
+              </div>
+            </div>
+
+            {/* Game buttons */}
+            <div className="flex gap-2 sm:gap-2.5 lg:gap-3">
+              <GameButton
+                href="/review"
+                primary={reviewFirst}
+                title="Review Cards"
+                subtitle={
+                  ready
+                    ? mix
+                      ? mix.readyTotal > 0
+                        ? [
+                            formatComposition({
+                              newCount: mix.readyNew,
+                              reviewCount: mix.readyReview,
+                            }),
+                            mix.dailyDue > 0 && mix.kanjiDue > 0
+                              ? `${mix.dailyDue} vocab · ${mix.kanjiDue} kanji`
+                              : mix.kanjiDue > 0
+                                ? `${mix.kanjiDue} kanji`
+                                : `${mix.dailyDue} vocab`,
+                          ].join(" · ")
+                        : (() => {
+                            const candidates = [mix.nextVocabDueAt, mix.nextKanjiDueAt]
+                              .filter((d): d is string => Boolean(d))
+                              .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+                            const nextIn = formatRelativeDue(candidates[0]);
+                            return nextIn ? `Next review in ${nextIn}` : "All caught up!";
+                          })()
+                      : "—"
+                    : "—"
+                }
+                icon={<Cards size={18} weight="fill" className={reviewFirst ? "text-white" : "text-indigo-ai"} />}
+              />
+              <GameButton
+                href="/chat"
+                primary={!reviewFirst}
+                title="Chat with Kai"
+                subtitle="Practice conversation"
+                icon={
+                  <ChatCircleText
+                    size={18}
+                    weight="fill"
+                    className={reviewFirst ? "text-indigo-ai" : "text-white"}
+                  />
+                }
+              />
+            </div>
+
+            {/* compact stats footer */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-xs text-muted">
+              <div className="flex items-center gap-1.5">
+                <div className="h-2 w-2 rounded-full bg-indigo-ai" />
+                <span className="font-bold text-foreground">
+                  <CountUp target={stats?.vocab.known ?? 0} />
+                </span>
+                <span>vocab</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="font-bold text-foreground">
+                  <CountUp target={stats?.kanji?.known ?? 0} />
+                </span>
+                <span>kanji</span>
+              </div>
+              {stats?.masteredCount && stats.masteredCount > 0 ? (
+                <div className="flex items-center gap-1.5">
+                  <div className="h-2 w-2 rounded-full bg-amber" />
+                  <span className="font-bold text-foreground">
+                    <CountUp target={stats.masteredCount} />
+                  </span>
+                  <span>mastered</span>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

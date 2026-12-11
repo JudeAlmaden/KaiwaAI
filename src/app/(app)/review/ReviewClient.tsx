@@ -35,6 +35,8 @@ export default function ReviewClient() {
   const [kanjiDueCount, setKanjiDueCount] = useState<number | null>(null);
   const [vocabPauseNote, setVocabPauseNote] = useState<string | null>(null);
   const [kanjiPauseNote, setKanjiPauseNote] = useState<string | null>(null);
+  const [nextVocabDueAt, setNextVocabDueAt] = useState<string | null>(null);
+  const [nextKanjiDueAt, setNextKanjiDueAt] = useState<string | null>(null);
   const [furiganaMode, setFuriganaMode] = useState<FuriganaMode>("always");
 
   const queue = useReviewQueue(setup, () => setPhase("done"));
@@ -83,12 +85,16 @@ export default function ReviewClient() {
         // cards are paused, and the card has to say so.
         setVocabPauseNote(mix?.vocabPauseNote ?? null);
         setKanjiPauseNote(mix?.kanjiPauseNote ?? null);
+        setNextVocabDueAt(mix?.nextVocabDueAt ?? null);
+        setNextKanjiDueAt(mix?.nextKanjiDueAt ?? null);
       })
       .catch(() => {
         setDueCount(0);
         setKanjiDueCount(0);
         setVocabPauseNote(null);
         setKanjiPauseNote(null);
+        setNextVocabDueAt(null);
+        setNextKanjiDueAt(null);
       });
   }, []);
 
@@ -266,6 +272,8 @@ export default function ReviewClient() {
           kanjiDueCount={kanjiDueCount}
           vocabPauseNote={vocabPauseNote}
           kanjiPauseNote={kanjiPauseNote}
+          nextVocabDueAt={nextVocabDueAt}
+          nextKanjiDueAt={nextKanjiDueAt}
           isMonitoring={isMonitoring}
           isAndroid={true}
           appBlockerConfig={appBlockerConfig}

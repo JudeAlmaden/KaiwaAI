@@ -1,44 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { PopButton } from "../../PopButton";
 import LogoutButton from "../../LogoutButton";
 
 export default function UserSettingsTab({ email }: { email: string }) {
-  const [name, setName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [nameBusy, setNameBusy] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
-  const [nameSuccess, setNameSuccess] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  async function updateName() {
-    if (!name.trim()) return;
-    setNameBusy(true);
-    setNameError(null);
-    setNameSuccess(false);
-
-    const res = await fetch("/api/settings/name", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim() }),
-    });
-
-    setNameBusy(false);
-
-    if (res.ok) {
-      setNameSuccess(true);
-      setName("");
-      setTimeout(() => setNameSuccess(false), 3000);
-    } else {
-      const data = await res.json().catch(() => ({ error: "Failed to update name" }));
-      setNameError(data.error || "Failed to update name");
-    }
-  }
 
   async function updatePassword() {
     setPasswordError(null);
@@ -85,45 +58,21 @@ export default function UserSettingsTab({ email }: { email: string }) {
     <>
       {/* Account Info */}
       <section className="rounded-3xl border-2 border-border bg-card p-4 sm:p-5 overflow-hidden">
-        <h2 className="font-display text-lg font-bold">Account</h2>
-        <p className="mt-1 text-sm text-muted truncate max-w-full">{email}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold">Account</h2>
+            <p className="mt-1 text-sm text-muted truncate max-w-full">{email}</p>
+          </div>
+          <Link
+            href="/profile"
+            className="rounded-2xl border-2 border-border bg-background px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-indigo-ai"
+          >
+            Edit Profile &amp; Avatar →
+          </Link>
+        </div>
         <div className="mt-4 w-full">
           <LogoutButton variant="button" />
         </div>
-      </section>
-
-      {/* Change Name */}
-      <section className="rounded-3xl border-2 border-border bg-card p-4 sm:p-5 overflow-hidden">
-        <h2 className="font-display text-lg font-bold">Display Name</h2>
-        <p className="mt-1 text-sm text-muted">
-          This name appears in your chats and conversations with others.
-        </p>
-
-        <div className="mt-4 flex flex-col gap-3">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && updateName()}
-            placeholder="Enter new name"
-            className="h-13 w-full rounded-2xl border-2 border-border bg-card px-4 text-base sm:text-sm font-medium outline-none focus:border-indigo-ai transition-colors"
-            disabled={nameBusy}
-          />
-          <PopButton
-            onClick={updateName}
-            disabled={!name.trim() || nameBusy}
-            className="h-13 w-full text-sm font-bold"
-          >
-            {nameBusy ? "Saving..." : "Update"}
-          </PopButton>
-        </div>
-
-        {nameSuccess && (
-          <p className="mt-2 text-sm font-bold text-mint">✓ Name updated successfully!</p>
-        )}
-        {nameError && (
-          <p className="mt-2 text-sm font-bold text-sakura">{nameError}</p>
-        )}
       </section>
 
       {/* Change Password */}

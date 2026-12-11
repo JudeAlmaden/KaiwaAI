@@ -42,6 +42,8 @@ export interface FSRSOptions {
   daysElapsed?: number;
   /** Target retention rate (0.7-0.98, default 0.9) */
   desiredRetention?: number;
+  /** Maximum review interval in days (7-365, default 30) */
+  maxIntervalDays?: number;
   /** Custom 19 FSRS parameters (w0-w18) */
   parameters?: number[];
 }
@@ -92,12 +94,14 @@ const MIN_STABILITY = 0.1;
  */
 const MIN_EARLY_FACTOR = 0.6;
 
+export const DEFAULT_MAX_INTERVAL_DAYS = 30;
+export const MIN_MAX_INTERVAL_DAYS = 7;
+export const MAX_MAX_INTERVAL_DAYS = 365;
+
 /**
- * Stability ceiling (days). Stability feeds the interval written to the card, so
- * an unclamped growth term could schedule a card centuries out and silently
- * retire it. Ten years is already far beyond useful review spacing.
+ * Stability ceiling (days).
  */
-const MAX_STABILITY = 3650;
+const MAX_STABILITY = 365;
 
 /** Status thresholds */
 const KNOWN_STABILITY = 21; // days
@@ -213,8 +217,19 @@ export class FSRSScheduler {
     // Keep stability inside sane bounds
     newStability = Math.min(Math.max(newStability, MIN_STABILITY), MAX_STABILITY);
 
-    // Calculate next interval based on desired retention and new stability
-    const interval = this.calculateInterval(newStability, retention);
+    // Calculate next interval based on desired retention and new stability,
+    // optionally capped by maxIntervalDays.
+    const rawInterval = this.calculateInterval(newStability, retention);
+    const interval =
+      options?.maxIntervalDays !== undefined
+        ? Math.min(
+            rawInterval,
+            Math.min(
+              MAX_MAX_INTERVAL_DAYS,
+              Math.max(MIN_MAX_INTERVAL_DAYS, Math.round(options.maxIntervalDays))
+            )
+          )
+        : rawInterval;
 
     // Calculate next review date
     const nextReview = new Date();

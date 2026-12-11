@@ -214,6 +214,7 @@ export function useReviewQueue(setup: Setup, onDone: () => void) {
             cardId: card.id,
             grade: g,
             desiredRetention: getLearningConfig().desiredRetention,
+            maxIntervalDays: getLearningConfig().maxIntervalDays,
           }),
         }).catch(() => {});
       }

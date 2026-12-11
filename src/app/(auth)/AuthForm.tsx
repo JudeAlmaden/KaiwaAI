@@ -40,7 +40,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         return;
       }
 
-      router.push("/home");
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("next");
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/home";
+      router.push(safeNext);
       router.refresh();
     } catch {
       setError("Network error. Please try again.");

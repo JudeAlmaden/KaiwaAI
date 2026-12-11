@@ -34,5 +34,11 @@ export type Card = {
   timesReviewed?: number;
   interval?: number;
   repetitions?: number;
+  easeFactor?: number;
+  nextReview?: string | Date | null;
+  lastReviewedAt?: string | Date | null;
+  difficulty?: number | null;
+  stability?: number | null;
+  retrievability?: number | null;
   _pool?: "active" | "maintenance";
 };

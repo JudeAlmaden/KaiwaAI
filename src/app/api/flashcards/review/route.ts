@@ -175,7 +175,7 @@ export async function GET(req: Request) {
           wordForm: true,
           phrase: true,
         },
-        orderBy: [{ nextReview: "asc" }],
+        orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
         take: fetchLimit,
       });
       allCards = mergeUniqueById(allCards, ahead ?? []);
@@ -194,7 +194,7 @@ export async function GET(req: Request) {
           wordForm: true,
           phrase: true,
         },
-        orderBy: [{ nextReview: "asc" }],
+        orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
         take: fetchLimit,
       });
       allCards = mergeUniqueById(allCards, reviewed ?? []);
@@ -317,6 +317,9 @@ export async function GET(req: Request) {
       exposures: card.exposures,
       nextReview: card.nextReview,
       lastReviewedAt: card.lastReviewedAt,
+      difficulty: card.difficulty,
+      stability: card.stability,
+      retrievability: card.retrievability,
       createdAt: card.createdAt,
       _pool: (card as typeof card & { _isMaintenance?: boolean })._isMaintenance ? ("maintenance" as const) : ("active" as const),
     };
@@ -346,6 +349,7 @@ export async function POST(req: Request) {
     cardId?: string;
     grade?: number;
     desiredRetention?: number;
+    maxIntervalDays?: number;
     /** Sent by the blocked-app screen; grade 0 there must not count as a lapse. */
     fromLock?: boolean;
   };
@@ -384,6 +388,7 @@ export async function POST(req: Request) {
     grade: grade as ReviewGrade,
     cardType: "flashcard",
     desiredRetention: body.desiredRetention,
+    maxIntervalDays: body.maxIntervalDays,
     suppressLapse: body.fromLock === true,
   });
 

@@ -26,6 +26,9 @@ export type ProjectedMix = {
    */
   vocabPauseNote: string | null;
   kanjiPauseNote: string | null;
+  /** ISO timestamp of the earliest upcoming review per deck when caught up. */
+  nextVocabDueAt: string | null;
+  nextKanjiDueAt: string | null;
 };
 
 type CompositionPayload = {
@@ -37,7 +40,29 @@ type CompositionPayload = {
     vocabInProgress?: number;
     kanjiInProgress?: number;
   };
+  nextReviewAt?: {
+    vocab?: string | null;
+    kanji?: string | null;
+  };
 };
+
+/** Format an ISO future timestamp into a concise relative countdown (e.g. "3h 15m", "2d"). */
+export function formatRelativeDue(iso: string | null | undefined, nowMs = Date.now()): string | null {
+  if (!iso) return null;
+  const targetMs = new Date(iso).getTime();
+  if (!Number.isFinite(targetMs)) return null;
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) return "now";
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "<1m";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours < 24) return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
 
 /** One line a quest card can show when this deck's intake is paused. */
 function pauseNote(
@@ -110,5 +135,7 @@ export async function fetchProjectedMix(): Promise<ProjectedMix | null> {
       cfg.maxLearningPool,
       kanjiPaused ? "learning-pool" : cfg.newPerSession <= 0 ? "off" : "ready"
     ),
+    nextVocabDueAt: data.nextReviewAt?.vocab ?? null,
+    nextKanjiDueAt: data.nextReviewAt?.kanji ?? null,
   };
 }

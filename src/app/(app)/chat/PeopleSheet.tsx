@@ -1,23 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { usePeopleContext } from "./InboxProvider";
 import { personLabel } from "./usePeople";
 import { useDebounce } from "@/hooks/useDebounce";
 import { looksLikeEmail } from "@/lib/email-utils";
+import UserAvatar from "@/components/UserAvatar";
 
 export type PeopleFocus = "requests";
-
-function Initial({ name, size = 32 }: { name: string; size?: number }) {
-  return (
-    <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-indigo-ai/15 font-bold uppercase text-indigo-ai"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
-    >
-      {name.charAt(0)}
-    </span>
-  );
-}
 
 /** One waiting request: a friend request or a group/message invite. */
 function RequestCard({
@@ -230,7 +221,14 @@ export default function PeopleSheet({
                 {incoming.map((entry) => (
                   <RequestCard
                     key={entry.friendshipId}
-                    avatar={<Initial name={personLabel(entry.user)} />}
+                    avatar={
+                      <UserAvatar
+                        name={entry.user.name}
+                        email={entry.user.email}
+                        avatarUrl={entry.user.avatarUrl}
+                        size={32}
+                      />
+                    }
                     title={personLabel(entry.user)}
                     subtitle="wants to be friends"
                     onAccept={() => void accept(entry.friendshipId)}
@@ -303,8 +301,17 @@ export default function PeopleSheet({
               ) : (
                 filteredFriends.map((entry) => (
                   <div key={entry.friendshipId} className="flex items-center gap-2">
-                    <span className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 py-2">
-                      <Initial name={personLabel(entry.user)} />
+                    <Link
+                      href={`/profile/${entry.user.id}`}
+                      onClick={onClose}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 py-2 transition-colors hover:bg-indigo-ai/5"
+                    >
+                      <UserAvatar
+                        name={entry.user.name}
+                        email={entry.user.email}
+                        avatarUrl={entry.user.avatarUrl}
+                        size={32}
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold">
                           {personLabel(entry.user)}
@@ -313,7 +320,7 @@ export default function PeopleSheet({
                           {entry.user.email}
                         </span>
                       </span>
-                    </span>
+                    </Link>
                     <button
                       onClick={() => void remove(entry.friendshipId)}
                       aria-label={`Remove ${personLabel(entry.user)}`}

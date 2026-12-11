@@ -65,6 +65,17 @@ export interface AppBlockerPlugin {
   getInstalledApps(): Promise<{ apps: AppInfo[] }>;
 
   /**
+   * Sync home-screen flashcard widget settings to Android SharedPreferences
+   */
+  setWidgetConfig?(options: {
+    deck: string;
+    includeNew: boolean;
+    emptyBehavior: string;
+    theme?: string;
+    showReading?: boolean;
+  }): Promise<void>;
+
+  /**
    * Set flashcard requirement (number of cards to complete)
    */
   setFlashcardRequirement(options: { count: number }): Promise<void>;

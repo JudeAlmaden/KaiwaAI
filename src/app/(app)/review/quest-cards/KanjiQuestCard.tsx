@@ -2,19 +2,25 @@
  * Kanji Quest Card
  */
 
+import { formatRelativeDue } from "@/lib/review/session-ready";
+
 type KanjiQuestCardProps = {
   onStart: () => void;
   /** Live due kanji count from the composition API. Null while loading. */
   dueCount: number | null;
   /** Shown instead of "UP TO DATE" when new kanji cards are being withheld. */
   pauseNote?: string | null;
+  /** ISO timestamp of the next scheduled kanji review when caught up. */
+  nextDueAt?: string | null;
 };
 
 export default function KanjiQuestCard({
   onStart,
   dueCount,
   pauseNote = null,
+  nextDueAt = null,
 }: KanjiQuestCardProps) {
+  const nextDueLabel = dueCount === 0 && !pauseNote ? formatRelativeDue(nextDueAt) : null;
   const countLabel =
     dueCount === null
       ? null
@@ -59,6 +65,11 @@ export default function KanjiQuestCard({
 
       {pauseNote && dueCount === 0 && (
         <p className="relative z-10 mt-2 text-[10px] leading-relaxed text-muted">{pauseNote}</p>
+      )}
+      {nextDueLabel && (
+        <p className="relative z-10 mt-2 text-[10px] leading-relaxed text-muted">
+          Next review in {nextDueLabel}
+        </p>
       )}
     </button>
   );

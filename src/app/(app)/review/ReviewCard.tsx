@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowClockwise,
   SmileySad,
@@ -9,6 +9,9 @@ import {
   Lightbulb,
 } from "@phosphor-icons/react";
 import { formLabel } from "@/lib/form-label";
+import { getLearningConfig } from "@/lib/learning-config";
+import { previewCardIntervals } from "@/lib/fsrs/preview-intervals";
+import { gradeFromRecallMs, gradeName } from "@/lib/fsrs/recall-grade";
 import Furigana from "./Furigana";
 import { CardExtras, ConjugationBadge, SpeakerButton } from "./ReviewCardParts";
 import type { Card } from "./card-types";
@@ -59,6 +62,65 @@ export default function ReviewCard({
   const cardType = card.type || reviewType;
   const isVocab = cardType === "vocabulary";
   const isJpToEn = card._dir ? card._dir === "jp-to-en" : true;
+  const [recallState, setRecallState] = useState<{ cardId: string; ms: number } | null>(null);
+  const shownAtRef = useRef<number>(0);
+  const pausedAtRef = useRef<number | null>(null);
+  const pausedTotalRef = useRef<number>(0);
+  const wasFlippedRef = useRef<boolean>(false);
+
+  // Start/reset recall timer only when a new card appears (flipping back never resets it).
+  useEffect(() => {
+    shownAtRef.current = Date.now();
+    pausedAtRef.current = null;
+    pausedTotalRef.current = 0;
+    wasFlippedRef.current = false;
+  }, [card.id]);
+
+  // Freeze recall time on the first flip of this card.
+  useEffect(() => {
+    if (flipped && !wasFlippedRef.current) {
+      wasFlippedRef.current = true;
+      const now = Date.now();
+      const extraPause = pausedAtRef.current ? now - pausedAtRef.current : 0;
+      const elapsed = Math.max(0, now - shownAtRef.current - pausedTotalRef.current - extraPause);
+      setRecallState({ cardId: card.id, ms: elapsed });
+    }
+  }, [card.id, flipped]);
+
+  const recallMs = recallState?.cardId === card.id ? recallState.ms : null;
+
+  // Pause timer if the tab/app goes into the background before flipping.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (flipped) return;
+      if (document.hidden) {
+        if (pausedAtRef.current === null) pausedAtRef.current = Date.now();
+      } else if (pausedAtRef.current !== null) {
+        pausedTotalRef.current += Date.now() - pausedAtRef.current;
+        pausedAtRef.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [flipped]);
+
+  const intervalPreviews = useMemo(() => {
+    const cfg = getLearningConfig();
+    return previewCardIntervals(card, {
+      desiredRetention: cfg.desiredRetention,
+      maxIntervalDays: cfg.maxIntervalDays,
+    });
+  }, [card]);
+
+  const effectiveElapsedMs = recallMs ?? 6000;
+  const autoGrade = gradeFromRecallMs({
+    elapsedMs: effectiveElapsedMs,
+    direction: card._dir,
+    usedHint: showHint,
+    disabledGrades,
+  });
+  const autoMeta = GRADES.find((g) => g.grade === autoGrade) ?? GRADES[2];
+  const AutoIcon = autoMeta.icon;
 
   return (
     <div className="flex flex-col items-center justify-center gap-6 w-full max-w-md">
@@ -489,42 +551,42 @@ export default function ReviewCard({
         </div>
       </div>
 
-      {/* Task 4: Grade buttons only when FLIPPED; hide again on flip-back */}
+      {/* Grade buttons only when FLIPPED; 2-button recall-time grading */}
       {flipped ? (
         <div className="flex flex-col items-center w-full max-w-md gap-2">
-          <div className="grid w-full grid-cols-4 gap-2.5">
-            {GRADES.map((g) => {
-              const Icon = g.icon;
-              const isDisabled = disabledGrades?.includes(g.grade);
-              return (
-                <button
-                  key={g.grade}
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    if (!isDisabled) onGrade(g.grade);
-                  }}
-                  className={`flex flex-col items-center justify-center rounded-2xl py-3 text-sm font-bold shadow-sm transition-all ${
-                    isDisabled
-                      ? "opacity-30 grayscale cursor-not-allowed pointer-events-none border-2 border-border bg-card/40 text-muted"
-                      : `hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[2px] ${g.color}`
-                  }`}
-                  title={
-                    isDisabled
-                      ? "Pass this relearn with Hard (or fail Again) — Good/Easy are off"
-                      : undefined
-                  }
-                >
-                  <Icon size={18} className="mb-0.5" />
-                  <span>{g.label}</span>
-                </button>
-              );
-            })}
+          <div className="grid w-full grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => onGrade(0)}
+              className={`flex flex-col items-center justify-center rounded-2xl py-3 px-3 text-sm font-bold shadow-sm transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[2px] ${GRADES[0].color}`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <ArrowClockwise size={17} weight="bold" />
+                <span>Forgot</span>
+              </span>
+              <span className="mt-0.5 text-[11px] font-semibold opacity-90">
+                {intervalPreviews[0]}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onGrade(autoGrade)}
+              className={`flex flex-col items-center justify-center rounded-2xl py-3 px-3 text-sm font-bold shadow-sm transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[2px] ${autoMeta.color}`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <AutoIcon size={17} weight="bold" />
+                <span>Got it · {gradeName(autoGrade)}</span>
+              </span>
+              <span className="mt-0.5 text-[11px] font-semibold opacity-90">
+                {(effectiveElapsedMs / 1000).toFixed(1)}s · {intervalPreviews[autoGrade]}
+              </span>
+            </button>
           </div>
           {disabledGrades && disabledGrades.includes(2) && disabledGrades.includes(3) && (
             <p className="text-[11px] font-semibold text-sakura flex items-center gap-1 animate-pulse">
               <span>⚠️</span>
-              <span>Good &amp; Easy disabled — card was marked &apos;Again&apos;</span>
+              <span>Card was missed earlier — capped at Hard</span>
             </p>
           )}
         </div>

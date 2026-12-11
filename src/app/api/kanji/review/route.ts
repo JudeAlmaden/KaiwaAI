@@ -222,7 +222,7 @@ export async function GET(req: Request) {
         include: {
           kanji: true,
         },
-        orderBy: [{ nextReview: "asc" }],
+        orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
         take: fetchLimit,
       });
       allKanji = mergeUniqueById(allKanji, ahead ?? []);
@@ -239,7 +239,7 @@ export async function GET(req: Request) {
         include: {
           kanji: true,
         },
-        orderBy: [{ nextReview: "asc" }],
+        orderBy: [{ lastReviewedAt: "asc" }, { nextReview: "asc" }],
         take: fetchLimit,
       });
       allKanji = mergeUniqueById(allKanji, reviewed ?? []);
@@ -326,6 +326,12 @@ export async function GET(req: Request) {
       lapses: uk.lapses,
       interval: uk.interval,
       repetitions: uk.repetitions,
+      easeFactor: uk.easeFactor,
+      nextReview: uk.nextReview,
+      lastReviewedAt: uk.lastReviewedAt,
+      difficulty: uk.difficulty,
+      stability: uk.stability,
+      retrievability: uk.retrievability,
       _pool: (uk as typeof uk & { _isMaintenance?: boolean })._isMaintenance
         ? ("maintenance" as const)
         : ("active" as const),
@@ -354,6 +360,7 @@ export async function POST(req: Request) {
     cardId?: string;
     grade?: number;
     desiredRetention?: number;
+    maxIntervalDays?: number;
     /** Sent by the blocked-app screen; grade 0 there must not count as a lapse. */
     fromLock?: boolean;
   };
@@ -392,6 +399,7 @@ export async function POST(req: Request) {
     grade: grade as ReviewGrade,
     cardType: "kanji",
     desiredRetention: body.desiredRetention,
+    maxIntervalDays: body.maxIntervalDays,
     suppressLapse: body.fromLock === true,
   });
 

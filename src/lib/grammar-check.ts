@@ -1,7 +1,7 @@
 // Client-side Japanese grammar checking using Gemini (BYOK)
 
 import { hasAnyKey, keysForRequest } from "./api-keys";
-import { getModel, getAutoFallback, modelFallbackOrder } from "./model-config";
+import { getAutoFallback, UTILITY_DEFAULT_MODEL, utilityFallbackOrder } from "./model-config";
 
 export type GrammarCorrection = {
   status: "correct" | "unnatural" | "incorrect" | "none";
@@ -40,7 +40,7 @@ export async function checkJapaneseGrammar(
   }
 
   const keys = keysForRequest();
-  const models = getAutoFallback() ? modelFallbackOrder() : [getModel()];
+  const models = getAutoFallback() ? utilityFallbackOrder() : [UTILITY_DEFAULT_MODEL];
 
   const prompt = `You are a Japanese language tutor. Check this Japanese text for grammar, particle usage, conjugation, and naturalness:
 

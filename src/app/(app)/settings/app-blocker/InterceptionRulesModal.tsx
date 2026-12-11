@@ -7,6 +7,7 @@ import type {
   BlockerStudyMode,
 } from '@/plugins/app-blocker/definitions';
 import SessionPlanPicker from './SessionPlanPicker';
+import { getPlan, resolvePlan } from '@/lib/review/session-plan';
 
 export interface InterceptionRulesModalProps {
   isOpen: boolean;
@@ -254,6 +255,10 @@ export default function InterceptionRulesModal({
 
         {/* Footer */}
         <div className="p-3 sm:p-4 border-t border-border bg-card/90 backdrop-blur-sm shrink-0 flex flex-col gap-2">
+          <p className="text-center text-[10px] font-medium text-muted">
+            {count} {reviewType === 'vocabulary' ? 'Vocab' : reviewType === 'kanji' ? 'Kanji' : 'Mixed'} cards (
+            {getPlan(resolvePlan(studyMode, learningRatio))?.label ?? 'Custom'}) → unlocks for {unlockDurationMinutes}m
+          </p>
           <button
             type="button"
             onClick={onClose}
