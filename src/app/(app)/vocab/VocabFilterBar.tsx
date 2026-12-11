@@ -15,6 +15,9 @@ export default function VocabFilterBar({
   onQueryChange,
   filter,
   onFilterChange,
+  posOptions,
+  posFilter,
+  onPosFilterChange,
   sortBy,
   onSortChange,
 }: {
@@ -23,6 +26,9 @@ export default function VocabFilterBar({
   onQueryChange: (value: string) => void;
   filter: Filter;
   onFilterChange: (value: Filter) => void;
+  posOptions: string[];
+  posFilter: string;
+  onPosFilterChange: (value: string) => void;
   sortBy: SortBy;
   onSortChange: (value: SortBy) => void;
 }) {
@@ -70,6 +76,20 @@ export default function VocabFilterBar({
           </select>
         </div>
       </div>
+      {/* Part-of-speech filter chips */}
+      {posOptions.length > 2 && (
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none">
+          {posOptions.map((pos) => (
+            <Chip
+              key={pos}
+              active={posFilter === pos}
+              onClick={() => onPosFilterChange(pos)}
+            >
+              {pos === "All" ? "All types" : pos}
+            </Chip>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

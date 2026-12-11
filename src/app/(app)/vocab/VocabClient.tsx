@@ -53,6 +53,7 @@ export default function VocabClient() {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [contentTab, setContentTab] = useState<ContentTab>("words");
   const [filter, setFilter] = useState<Filter>("All");
+  const [posFilter, setPosFilter] = useState<string>("All");
   const [sortBy, setSortBy] = useState<SortBy>("Default");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Card | null>(null);
@@ -120,18 +121,38 @@ export default function VocabClient() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDisplayCount(ITEMS_PER_PAGE);
-  }, [contentTab, filter, query, sortBy]);
+  }, [contentTab, filter, posFilter, query, sortBy]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPosFilter("All");
+  }, [contentTab]);
 
   const contentCards = useMemo(() => {
     if (!cards) return [];
     return cards.filter((card) => card.isPhrase === (contentTab === "phrases"));
   }, [cards, contentTab]);
 
+  const posOptions = useMemo(() => {
+    const countsByPos = new Map<string, number>();
+    for (const c of contentCards) {
+      if (!c.partOfSpeech) continue;
+      countsByPos.set(c.partOfSpeech, (countsByPos.get(c.partOfSpeech) ?? 0) + 1);
+    }
+    return [
+      "All",
+      ...[...countsByPos.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([pos]) => pos),
+    ];
+  }, [contentCards]);
+
   const filtered = useMemo(() => {
     let list = contentCards;
     // "Learning" filter includes both new + learning status
     if (filter === "Learning") list = list.filter((c) => c.status === "new" || c.status === "learning");
     else if (filter === "Known") list = list.filter((c) => c.status === "known");
+    if (posFilter !== "All") list = list.filter((c) => c.partOfSpeech === posFilter);
     const q = query.trim().toLowerCase();
     if (q) {
       // Convert romaji to hiragana for better search matching
@@ -149,7 +170,7 @@ export default function VocabClient() {
     if (sortBy === "Mastery ↑") list = [...list].sort((a, b) => progressOf(a) - progressOf(b));
     else if (sortBy === "Mastery ↓") list = [...list].sort((a, b) => progressOf(b) - progressOf(a));
     return list;
-  }, [contentCards, filter, query, sortBy]);
+  }, [contentCards, filter, posFilter, query, sortBy]);
 
   const groups = useMemo(() => {
     const m = new Map<string, Card[]>();
@@ -302,6 +323,9 @@ export default function VocabClient() {
             onQueryChange={setQuery}
             filter={filter}
             onFilterChange={setFilter}
+            posOptions={posOptions}
+            posFilter={posFilter}
+            onPosFilterChange={setPosFilter}
             sortBy={sortBy}
             onSortChange={setSortBy}
           />

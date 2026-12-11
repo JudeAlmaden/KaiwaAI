@@ -2,18 +2,24 @@
  * Daily Quest Card - Hero card spanning full width
  */
 
+import { formatRelativeDue } from "@/lib/review/session-ready";
+
 type DailyQuestCardProps = {
   dueCount: number | null;
   onStart: () => void;
   /** Shown instead of "All caught up" when new cards are being withheld. */
   pauseNote?: string | null;
+  /** ISO timestamp of the next scheduled vocabulary review when caught up. */
+  nextDueAt?: string | null;
 };
 
 export default function DailyQuestCard({
   dueCount,
   onStart,
   pauseNote = null,
+  nextDueAt = null,
 }: DailyQuestCardProps) {
+  const nextDueLabel = dueCount === 0 && !pauseNote ? formatRelativeDue(nextDueAt) : null;
   return (
     <button
       onClick={onStart}
@@ -70,6 +76,11 @@ export default function DailyQuestCard({
 
       {pauseNote && dueCount === 0 && (
         <p className="relative z-10 mt-2 text-[11px] leading-relaxed text-muted">{pauseNote}</p>
+      )}
+      {nextDueLabel && (
+        <p className="relative z-10 mt-2 text-[11px] leading-relaxed text-muted">
+          Next review in {nextDueLabel}
+        </p>
       )}
     </button>
   );

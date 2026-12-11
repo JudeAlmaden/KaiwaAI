@@ -6,6 +6,7 @@ import LookupBox from "./LookupBox";
 import { Ring } from "./VocabBits";
 import { progressOf, type Card, type ContentTab, type Filter } from "./types";
 import { canSpeak, speakJa } from "@/lib/speak";
+import { formatRelativeDue } from "@/lib/review/session-ready";
 
 export default function VocabList({
   groups,
@@ -82,6 +83,15 @@ export default function VocabList({
                       )}
                     </div>
                     <p className="truncate text-xs text-muted min-w-0 block">{c.meaning}</p>
+                    {c.nextReview && (() => {
+                      const due = formatRelativeDue(c.nextReview);
+                      if (!due) return null;
+                      return (
+                        <p className="text-[10px] font-medium text-muted/75 mt-0.5">
+                          {due === "now" ? "Due now" : `Next review in ${due}`}
+                        </p>
+                      );
+                    })()}
                   </div>
                   {canSpeak() && (
                     <button

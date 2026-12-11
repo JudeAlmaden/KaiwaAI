@@ -20,6 +20,8 @@ export async function GET() {
     kanjiInProgress,
     vocabAhead,
     kanjiAhead,
+    nextVocabRow,
+    nextKanjiRow,
   ] = await Promise.all([
     // `timesReviewed: 0` is part of the definition of new: a card that lapsed
     // back to repetitions 0 is maintenance, not an introduction.
@@ -53,6 +55,16 @@ export async function GET() {
         nextReview: { gt: now },
       },
     }),
+    prisma.userFlashcard.findFirst({
+      where: { userId: user.id, nextReview: { gt: now } },
+      orderBy: { nextReview: "asc" },
+      select: { nextReview: true },
+    }),
+    prisma.userKanji.findFirst({
+      where: { userId: user.id, nextReview: { gt: now } },
+      orderBy: { nextReview: "asc" },
+      select: { nextReview: true },
+    }),
   ]);
 
   return NextResponse.json({
@@ -69,6 +81,10 @@ export async function GET() {
       vocabInProgress,
       kanjiInProgress,
       inProgress: vocabInProgress + kanjiInProgress,
+    },
+    nextReviewAt: {
+      vocab: nextVocabRow?.nextReview.toISOString() ?? null,
+      kanji: nextKanjiRow?.nextReview.toISOString() ?? null,
     },
   });
 }

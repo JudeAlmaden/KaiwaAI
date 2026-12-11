@@ -5,10 +5,12 @@ All notable changes to KaiwaAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Part-of-speech filter and next-review countdown on `/vocab` & `/review`** — added POS filter chips (`All types`, `noun`, `verb`, etc.) to `VocabFilterBar`, relative `Next review in ...` / `Due now` timing on `/vocab` cards (`VocabList`), and `Next review in ...` countdowns on `DailyQuestCard` and `KanjiQuestCard` when caught up (backed by `nextReviewAt` in `/api/review/composition`).
 - **Android home-screen flashcard widget & Settings → Mobile configuration** — added `HomeWidgetCard` in Settings → Mobile (`widget-config.ts`) to configure deck (`mixed`, `vocab`, `kanji`), new-card inclusion, and empty-queue behavior (`All caught up` vs `Study ahead`), synced to Android `SharedPreferences` via `AppBlockerPlugin.setWidgetConfig`. Added `FlashcardWidgetProvider.kt` and its widget layout/metadata to reveal and grade due cards directly from the home screen.
 - **Groq BYOK cross-provider fallback** — when `Auto-switch models` is enabled and all Gemini models/keys fail, `chat.ts` falls back to Groq (`llama-3.3-70b-versatile`) if a Groq API key is configured in `localStorage`.
 
 ### Changed
+- **Deck breakdown on Home Review Cards** — `KaiRoomClient` now appends the vocab/kanji split (e.g., `4 kanji` or `2 vocab · 2 kanji`) to the `Review Cards` subtitle so it matches `/review`'s separate `Daily Quest` and `Kanji Quest` counts.
 - **Aligned `/chat` model registry and fallback ranking with Google AI Studio quotas** — replaced `gemini-3.5-flash` and `gemini-2.5-flash` with `gemini-3.5-flash-lite` (new default, 500 RPD), `gemini-4-hydrogen` (20 RPD), and `gemini-3.8-flash` (20 RPD), alongside `gemini-3.1-flash-lite` (500 RPD), `gemini-3-flash` (20 RPD), and `gemini-2.5-flash-lite` (20 RPD). `modelFallbackOrder()` now ranks 500-RPD Lite models ahead of 20-RPD models.
 - **Utility calls routed to 500-RPD Lite models** — `lookup.ts`, `summary.ts`, and `grammar-check.ts` now use `utilityFallbackOrder()` (`gemini-3.5-flash-lite` first) so background/utility requests do not consume 20-RPD chat quota.
 

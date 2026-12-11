@@ -481,10 +481,17 @@ export default function KaiRoomClient({ initialStats }: { initialStats: Dashboar
                 ready
                   ? mix
                     ? mix.readyTotal > 0
-                      ? formatComposition({
-                          newCount: mix.readyNew,
-                          reviewCount: mix.readyReview,
-                        })
+                      ? [
+                          formatComposition({
+                            newCount: mix.readyNew,
+                            reviewCount: mix.readyReview,
+                          }),
+                          mix.dailyDue > 0 && mix.kanjiDue > 0
+                            ? `${mix.dailyDue} vocab · ${mix.kanjiDue} kanji`
+                            : mix.kanjiDue > 0
+                              ? `${mix.kanjiDue} kanji`
+                              : `${mix.dailyDue} vocab`,
+                        ].join(" · ")
                       : "All caught up!"
                     : "—"
                   : "—"

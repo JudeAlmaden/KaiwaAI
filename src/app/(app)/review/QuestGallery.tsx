@@ -44,6 +44,8 @@ type QuestGalleryProps = {
   /** Why vocabulary / kanji intake is paused, when it is. */
   vocabPauseNote?: string | null;
   kanjiPauseNote?: string | null;
+  nextVocabDueAt?: string | null;
+  nextKanjiDueAt?: string | null;
   strugglingCount?: number;
   totalCards?: number;
   isMonitoring: boolean;
@@ -58,6 +60,8 @@ export default function QuestGallery({
   kanjiDueCount,
   vocabPauseNote = null,
   kanjiPauseNote = null,
+  nextVocabDueAt = null,
+  nextKanjiDueAt = null,
   isMonitoring,
   isAndroid = true,
   appBlockerConfig,
@@ -155,6 +159,7 @@ export default function QuestGallery({
           <DailyQuestCard
             dueCount={dueCount}
             pauseNote={vocabPauseNote}
+            nextDueAt={nextVocabDueAt}
             onStart={() =>
               onStartQuest({
                 studyMode: "due",
@@ -204,6 +209,7 @@ export default function QuestGallery({
             onStart={() => setShowKanjiSourceModal(true)}
             dueCount={kanjiDueCount}
             pauseNote={kanjiPauseNote}
+            nextDueAt={nextKanjiDueAt}
           />
         </div>
 
