@@ -5,6 +5,7 @@ All notable changes to KaiwaAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Android home-screen flashcard widget & Settings → Mobile configuration** — added `HomeWidgetCard` in Settings → Mobile (`widget-config.ts`) to configure deck (`mixed`, `vocab`, `kanji`), new-card inclusion, and empty-queue behavior (`All caught up` vs `Study ahead`), synced to Android `SharedPreferences` via `AppBlockerPlugin.setWidgetConfig`. Added `FlashcardWidgetProvider.kt` and its widget layout/metadata to reveal and grade due cards directly from the home screen.
 - **Groq BYOK cross-provider fallback** — when `Auto-switch models` is enabled and all Gemini models/keys fail, `chat.ts` falls back to Groq (`llama-3.3-70b-versatile`) if a Groq API key is configured in `localStorage`.
 
 ### Changed

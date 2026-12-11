@@ -50,6 +50,10 @@ export class AppBlockerWeb extends WebPlugin implements AppBlockerPlugin {
     return { active: false };
   }
 
+  async setWidgetConfig(): Promise<void> {
+    // Web uses localStorage directly; Android syncs to SharedPreferences.
+  }
+
   async addBlockedApp(_: { packageName: string }): Promise<void> { // eslint-disable-line @typescript-eslint/no-unused-vars
     console.log('App blocking not supported on web');
   }
