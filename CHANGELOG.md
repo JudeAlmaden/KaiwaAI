@@ -2,7 +2,7 @@
 
 All notable changes to KaiwaAI are documented in this file.
 
-## [Unreleased]
+## [2.9.0] - 2026-12-11
 
 ### Added
 - **User Profile page (`/profile`, `/profile/[id]`) & safe avatar image links** — added `User.avatarUrl` (`PATCH`/`GET /api/profile`), strict `validateAvatarUrl` security validation (`https://`-only, max 500 chars, blocks `javascript:`/`data:`/credentials/private & loopback IPs), a `UserAvatar` component (`referrerPolicy="no-referrer"` + `onError` initial fallback), `/profile` for editing display name, avatar image links, and viewing learning stats (replacing the duplicate Display Name card in Settings → Account with a link to `/profile`), and `/profile/[id]` for viewing other learners' public profiles and stats (without exposing emails), wired into the sidebar & mobile top bar (`AppNav`), Shared Vocab Duels hub (`/duel`), Duel match header & Progress cards (`/duel/[code]`), and the Chat `People` sheet (`PeopleSheet`).
