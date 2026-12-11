@@ -317,6 +317,9 @@ export async function GET(req: Request) {
       exposures: card.exposures,
       nextReview: card.nextReview,
       lastReviewedAt: card.lastReviewedAt,
+      difficulty: card.difficulty,
+      stability: card.stability,
+      retrievability: card.retrievability,
       createdAt: card.createdAt,
       _pool: (card as typeof card & { _isMaintenance?: boolean })._isMaintenance ? ("maintenance" as const) : ("active" as const),
     };

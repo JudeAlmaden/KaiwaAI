@@ -326,6 +326,12 @@ export async function GET(req: Request) {
       lapses: uk.lapses,
       interval: uk.interval,
       repetitions: uk.repetitions,
+      easeFactor: uk.easeFactor,
+      nextReview: uk.nextReview,
+      lastReviewedAt: uk.lastReviewedAt,
+      difficulty: uk.difficulty,
+      stability: uk.stability,
+      retrievability: uk.retrievability,
       _pool: (uk as typeof uk & { _isMaintenance?: boolean })._isMaintenance
         ? ("maintenance" as const)
         : ("active" as const),
