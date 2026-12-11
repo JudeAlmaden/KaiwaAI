@@ -1,5 +1,5 @@
 import { hasAnyKey, keysForRequest } from "../api-keys";
-import { getAutoFallback, getModel, modelFallbackOrder } from "../model-config";
+import { getAutoFallback, UTILITY_DEFAULT_MODEL, utilityFallbackOrder } from "../model-config";
 
 /** Summarize a stretch of conversation into a few sentences Kai can remember. */
 export async function summarizeConversation(
@@ -8,7 +8,7 @@ export async function summarizeConversation(
 ): Promise<string> {
   if (!hasAnyKey()) throw new Error("NO_API_KEY");
   const keys = keysForRequest();
-  const models = getAutoFallback() ? modelFallbackOrder() : [getModel()];
+  const models = getAutoFallback() ? utilityFallbackOrder() : [UTILITY_DEFAULT_MODEL];
 
   const transcript = turns
     .map((t) => `${t.role === "user" ? "User" : "Kai"}: ${t.content}`)

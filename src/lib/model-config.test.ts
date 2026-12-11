@@ -21,6 +21,8 @@ import {
   getAutoFallback,
   setAutoFallback,
   modelFallbackOrder,
+  utilityFallbackOrder,
+  UTILITY_DEFAULT_MODEL,
   getMnemonicModel,
   setMnemonicModel,
 } from "./model-config";
@@ -66,22 +68,22 @@ describe("model-config", () => {
   });
 
   it("uses the chat model for mnemonics until an override is set", () => {
-    setModel("gemini-2.5-flash");
-    expect(getMnemonicModel()).toBe("gemini-2.5-flash");
+    setModel("gemini-3-flash");
+    expect(getMnemonicModel()).toBe("gemini-3-flash");
   });
 
   it("persists an independent mnemonic model", () => {
-    setModel("gemini-2.5-flash");
+    setModel("gemini-3-flash");
     setMnemonicModel("gemini-2.5-flash-lite");
     expect(getMnemonicModel()).toBe("gemini-2.5-flash-lite");
-    expect(getModel()).toBe("gemini-2.5-flash");
+    expect(getModel()).toBe("gemini-3-flash");
   });
 
   it("clears the mnemonic override back to the chat model", () => {
-    setModel("gemini-2.5-flash");
+    setModel("gemini-3-flash");
     setMnemonicModel("gemini-2.5-flash-lite");
     setMnemonicModel("");
-    expect(getMnemonicModel()).toBe("gemini-2.5-flash");
+    expect(getMnemonicModel()).toBe("gemini-3-flash");
   });
 
   it("ignores an unknown stored mnemonic model", () => {
@@ -95,20 +97,22 @@ describe("model-config", () => {
     expect(order).toHaveLength(MODELS.length);
   });
 
-  it("fallback order puts the chosen model first, then others lite→pro", () => {
-    setModel("gemini-2.5-flash");
+  it("fallback order puts the chosen model first, then others by fallbackRank", () => {
+    setModel("gemini-3-flash");
     const order = modelFallbackOrder();
-    expect(order[0]).toBe("gemini-2.5-flash");
+    expect(order[0]).toBe("gemini-3-flash");
     expect(order).toHaveLength(MODELS.length);
     // chosen model appears exactly once
-    expect(order.filter((m) => m === "gemini-2.5-flash")).toHaveLength(1);
-    // the rest are sorted lite-first among themselves
-    const restTiers = order
-      .slice(1)
-      .map((id) => MODELS.find((m) => m.id === id)!.tier);
-    const rank = { lite: 0, balanced: 1, pro: 2 } as const;
-    for (let i = 1; i < restTiers.length; i++) {
-      expect(rank[restTiers[i]]).toBeGreaterThanOrEqual(rank[restTiers[i - 1]]);
-    }
+    expect(order.filter((m) => m === "gemini-3-flash")).toHaveLength(1);
+    // 500-RPD Lite models come before 20-RPD models in fallback
+    expect(order[1]).toBe("gemini-3.5-flash-lite");
+    expect(order[2]).toBe("gemini-3.1-flash-lite");
+  });
+
+  it("utilityFallbackOrder starts with UTILITY_DEFAULT_MODEL regardless of chat model", () => {
+    setModel("gemini-4-hydrogen");
+    const order = utilityFallbackOrder();
+    expect(order[0]).toBe(UTILITY_DEFAULT_MODEL);
+    expect(order).toHaveLength(MODELS.length);
   });
 });

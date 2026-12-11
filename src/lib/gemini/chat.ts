@@ -1,6 +1,7 @@
 import type { KaiResponse } from "../types";
 import { normalizeCorrection } from "../types";
 import { getModel, getMaxOutputTokens, getAutoFallback, modelFallbackOrder } from "../model-config";
+import { getGroqApiKey, callGroqJson, DEFAULT_GROQ_MODEL } from "../groq/client";
 import { keysForRequest, hasAnyKey } from "../api-keys";
 import {
   RESPONSE_SCHEMA,
@@ -170,6 +171,38 @@ async function executeKaiTurn(
         break;
       }
       lastError = new Error(`Gemini error ${res.status}: ${body.slice(0, 200)}`);
+    }
+  }
+
+  if (getAutoFallback() && getGroqApiKey()) {
+    try {
+      const groqMessages = contents.map((c) => ({
+        role: (c.role === "model" ? "assistant" : "user") as "user" | "assistant",
+        content: c.parts.map((p) => p.text).join("\n"),
+      }));
+      const jsonInstruction =
+        `${systemPrompt}\n\nRespond ONLY with valid JSON matching: ` +
+        `{"reply": string, "tokens": [{"surface": string, "reading": string, "romaji": string, "meaning": string}], "english": string, "newWords": [], "memorySuggestions": []}`;
+      const parsed = await callGroqJson<KaiResponse>(
+        jsonInstruction,
+        groqMessages,
+        getMaxOutputTokens()
+      );
+      if (parsed.reply && Array.isArray(parsed.tokens)) {
+        parsed.english = parsed.english ?? "";
+        parsed.newWords = parsed.newWords ?? [];
+        parsed.memorySuggestions = normalizeMemorySuggestions(parsed.memorySuggestions)
+          .map((s) => ({ ...s, content: cleanMemorySuggestion(s.content) }))
+          .filter((s) => s.content.length > 0);
+        parsed.tokens = validateTokens(parsed.reply, parsed.tokens).tokens;
+        parsed.correction = normalizeCorrection(parsed.correction);
+        stripRomajiShadows(parsed);
+        repairSplitTokens(parsed);
+        parsed.usedModel = DEFAULT_GROQ_MODEL;
+        return parsed;
+      }
+    } catch {
+      // Fall through to throw the original Gemini error.
     }
   }
 

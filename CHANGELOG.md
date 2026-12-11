@@ -4,6 +4,18 @@ All notable changes to KaiwaAI are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Groq BYOK cross-provider fallback** — when `Auto-switch models` is enabled and all Gemini models/keys fail, `chat.ts` falls back to Groq (`llama-3.3-70b-versatile`) if a Groq API key is configured in `localStorage`.
+
+### Changed
+- **Aligned `/chat` model registry and fallback ranking with Google AI Studio quotas** — replaced `gemini-3.5-flash` and `gemini-2.5-flash` with `gemini-3.5-flash-lite` (new default, 500 RPD), `gemini-4-hydrogen` (20 RPD), and `gemini-3.8-flash` (20 RPD), alongside `gemini-3.1-flash-lite` (500 RPD), `gemini-3-flash` (20 RPD), and `gemini-2.5-flash-lite` (20 RPD). `modelFallbackOrder()` now ranks 500-RPD Lite models ahead of 20-RPD models.
+- **Utility calls routed to 500-RPD Lite models** — `lookup.ts`, `summary.ts`, and `grammar-check.ts` now use `utilityFallbackOrder()` (`gemini-3.5-flash-lite` first) so background/utility requests do not consume 20-RPD chat quota.
+
+### Technical
+- Modified: `src/lib/model-config.ts`, `src/lib/model-config.test.ts`, `src/lib/gemini/lookup.ts`, `src/lib/gemini/summary.ts`, `src/lib/grammar-check.ts`, `src/lib/gemini/chat.ts`
+- New: `src/lib/groq/client.ts`
+- Tests: `npm run lint` clean, `npm run test` 119 files / 1087 tests passing
+
 ## [2.8.2] - 2026-11-27
 
 ### Changed
