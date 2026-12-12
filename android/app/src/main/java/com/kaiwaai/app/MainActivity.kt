@@ -1,6 +1,7 @@
 package com.kaiwaai.app
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -31,14 +32,53 @@ class MainActivity : BridgeActivity() {
         handleRouteIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        syncWidgetCredentials()
+        // The page may still be loading on a cold start, so try again shortly.
+        bridge.webView?.postDelayed({ syncWidgetCredentials() }, 2500)
+    }
+
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+        syncWidgetCredentials()
     }
 
     override fun onStop() {
         super.onStop()
         CookieManager.getInstance().flush()
+        syncWidgetCredentials()
+    }
+
+    /**
+     * Copies the server origin and the WebView cookie into the preferences the
+     * home-screen widget reads. The widget runs outside the WebView, so it has no
+     * other way to reach the signed-in session.
+     */
+    private fun syncWidgetCredentials() {
+        val currentUrl = bridge.webView?.url ?: return
+        val uri = Uri.parse(currentUrl)
+        val scheme = uri.scheme ?: return
+        val host = uri.host ?: return
+        val origin = if (uri.port == -1) "$scheme://$host" else "$scheme://$host:${uri.port}"
+        val cookie = CookieManager.getInstance().getCookie(origin) ?: return
+        if (cookie.isBlank()) return
+
+        val prefs = getSharedPreferences("AppBlocker", MODE_PRIVATE)
+        if (prefs.getString("server_url", null) == origin &&
+            prefs.getString("session_cookie", null) == cookie
+        ) {
+            return
+        }
+
+        prefs.edit()
+            .putString("server_url", origin)
+            .putString("session_cookie", cookie)
+            .apply()
+
+        // New credentials mean the widget can load cards again.
+        FlashcardWidgetProvider.refreshAll(applicationContext)
     }
 
     private fun handleRouteIntent(intent: Intent?) {

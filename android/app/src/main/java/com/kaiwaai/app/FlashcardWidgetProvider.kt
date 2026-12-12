@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FlashcardWidgetProvider : AppWidgetProvider() {
 
@@ -25,7 +26,14 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         private const val PREFS_NAME = "AppBlocker"
         private const val KEY_QUEUE = "widget_card_queue"
         private const val KEY_REVEALED = "widget_card_revealed"
+        private const val KEY_FETCH_FAILED = "widget_fetch_failed"
 
+        // The widget always asks for a full session so a card is always on screen.
+        private const val WIDGET_CARD_LIMIT = 20
+
+        private val fetchInFlight = AtomicBoolean(false)
+
+        /** Ask the widget to load a fresh queue in the background. */
         fun triggerRefresh(context: Context) {
             val intent = Intent(context, FlashcardWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
@@ -33,12 +41,126 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             context.sendBroadcast(intent)
         }
 
+        /** Load a fresh queue now, then repaint every widget. */
+        fun refreshAll(context: Context) {
+            if (!fetchInFlight.compareAndSet(false, true)) return
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    fetchCards(context)
+                } finally {
+                    fetchInFlight.set(false)
+                    updateAllWidgets(context)
+                }
+            }
+        }
+
+        /**
+         * Repaint every widget from the saved queue. No network call, and it does
+         * not go through onUpdate — that would start another fetch.
+         */
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, FlashcardWidgetProvider::class.java))
-            if (ids.isNotEmpty()) {
-                val provider = FlashcardWidgetProvider()
-                provider.onUpdate(context, manager, ids)
+            if (ids.isEmpty()) return
+            val provider = FlashcardWidgetProvider()
+            for (id in ids) {
+                provider.renderWidget(context, manager, id)
+            }
+        }
+
+        private fun jsonArrayToList(array: JSONArray?): List<String> {
+            if (array == null) return emptyList()
+            val values = ArrayList<String>(array.length())
+            for (i in 0 until array.length()) {
+                val value = array.optString(i, "")
+                if (value.isNotBlank()) values.add(value)
+            }
+            return values
+        }
+
+        private fun fetchCards(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val serverUrl = prefs.getString("server_url", null)
+            val sessionCookie = prefs.getString("session_cookie", null)
+            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
+                // No session yet: the app copies one over as soon as it opens.
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                return
+            }
+
+            val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
+            val includeNew = prefs.getBoolean("widget_include_new", true)
+            // studyMode=all ignores the due date, so the widget never runs dry.
+            // learningRatio=0 keeps new words out when the user turned them off.
+            val ratio = if (includeNew) "0.5" else "0"
+            val query = "studyMode=all&limit=$WIDGET_CARD_LIMIT&learningRatio=$ratio"
+
+            val endpoint = when (deck) {
+                "vocab" -> "$serverUrl/api/flashcards/review?$query"
+                "kanji" -> "$serverUrl/api/kanji/review?$query"
+                else -> "$serverUrl/api/review/mixed?$query"
+            }
+
+            val response = NetworkUtils.get(endpoint, sessionCookie)
+            val cards = response?.let {
+                try {
+                    JSONObject(it).optJSONArray("cards")
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (cards == null) {
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                return
+            }
+
+            prefs.edit()
+                .putString(KEY_QUEUE, cards.toString())
+                .putBoolean(KEY_REVEALED, false)
+                .putBoolean(KEY_FETCH_FAILED, false)
+                .apply()
+        }
+
+        private fun gradeCurrentCard(context: Context, grade: Int) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
+            val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
+            if (queue.length() == 0) return
+
+            val current = queue.getJSONObject(0)
+            val serverUrl = prefs.getString("server_url", null)
+            val sessionCookie = prefs.getString("session_cookie", null)
+            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                return
+            }
+
+            val isKanji = current.optString("type", "") == "kanji" || current.has("character")
+            val endpoint = if (isKanji) "$serverUrl/api/kanji/review" else "$serverUrl/api/flashcards/review"
+            // The review routes take `grade` 0-3 (Again, Hard, Good, Easy).
+            val payload = JSONObject().apply {
+                put("cardId", current.optString("id", ""))
+                put("grade", grade)
+            }
+            val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
+            if (response == null) {
+                // The server did not take the grade: keep the card so it can be retried.
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                return
+            }
+
+            val nextQueue = JSONArray()
+            for (i in 1 until queue.length()) {
+                nextQueue.put(queue.getJSONObject(i))
+            }
+            prefs.edit()
+                .putString(KEY_QUEUE, nextQueue.toString())
+                .putBoolean(KEY_REVEALED, false)
+                .putBoolean(KEY_FETCH_FAILED, false)
+                .apply()
+
+            if (nextQueue.length() == 0) {
+                fetchCards(context)
             }
         }
     }
@@ -47,6 +169,13 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             renderWidget(context, appWidgetManager, appWidgetId)
         }
+        // Paint the saved queue first, then top it up in the background.
+        refreshAll(context)
+    }
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        refreshAll(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -58,7 +187,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 updateAllWidgets(context)
             }
             ACTION_GRADE -> {
-                val rating = intent.getIntExtra(EXTRA_RATING, 3)
+                val rating = intent.getIntExtra(EXTRA_RATING, 2)
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -73,7 +202,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        fetchDueCards(context)
+                        fetchCards(context)
                     } finally {
                         updateAllWidgets(context)
                         pending.finish()
@@ -122,12 +251,8 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         )
 
         if (queue.length() == 0) {
-            val emptyBehavior = prefs.getString("widget_empty_behavior", "caught_up") ?: "caught_up"
-            val emptyMsg = if (emptyBehavior == "study_ahead") {
-                "No due cards • Tap ↻ to study ahead"
-            } else {
-                "All caught up!"
-            }
+            val failed = prefs.getBoolean(KEY_FETCH_FAILED, false)
+            val emptyMsg = if (failed) "Tap ↻ to retry" else "Loading cards…"
             views.setTextViewText(R.id.widget_front_text, emptyMsg)
             views.setViewVisibility(R.id.widget_back_text, View.GONE)
             views.setViewVisibility(R.id.widget_reveal_btn, View.GONE)
@@ -137,7 +262,15 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             val front = card.optString("front", card.optString("word", card.optString("character", "")))
             val reading = if (showReading) card.optString("reading", "") else ""
             val meaning = card.optString("meaning", card.optString("english", ""))
-            val back = listOf(reading, meaning).filter { it.isNotBlank() }.joinToString(" — ")
+            val kanjiReadings = (
+                jsonArrayToList(card.optJSONArray("readingsOn")) +
+                    jsonArrayToList(card.optJSONArray("readingsKun"))
+                ).joinToString("・")
+            val kanjiMeaning = jsonArrayToList(card.optJSONArray("meanings")).joinToString(", ")
+            val back = listOf(
+                if (reading.isNotBlank()) reading else kanjiReadings,
+                if (meaning.isNotBlank()) meaning else kanjiMeaning
+            ).filter { it.isNotBlank() }.joinToString(" — ")
 
             views.setTextViewText(R.id.widget_front_text, front)
             if (revealed) {
@@ -146,10 +279,10 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_reveal_btn, View.GONE)
                 views.setViewVisibility(R.id.widget_grade_row, View.VISIBLE)
 
-                views.setOnClickPendingIntent(R.id.widget_grade_again, gradeIntent(context, 1, 101))
-                views.setOnClickPendingIntent(R.id.widget_grade_hard, gradeIntent(context, 2, 102))
-                views.setOnClickPendingIntent(R.id.widget_grade_good, gradeIntent(context, 3, 103))
-                views.setOnClickPendingIntent(R.id.widget_grade_easy, gradeIntent(context, 4, 104))
+                views.setOnClickPendingIntent(R.id.widget_grade_again, gradeIntent(context, 0, 101))
+                views.setOnClickPendingIntent(R.id.widget_grade_hard, gradeIntent(context, 1, 102))
+                views.setOnClickPendingIntent(R.id.widget_grade_good, gradeIntent(context, 2, 103))
+                views.setOnClickPendingIntent(R.id.widget_grade_easy, gradeIntent(context, 3, 104))
             } else {
                 views.setViewVisibility(R.id.widget_back_text, View.GONE)
                 views.setViewVisibility(R.id.widget_reveal_btn, View.VISIBLE)
@@ -185,58 +318,5 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    private fun fetchDueCards(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val serverUrl = prefs.getString("server_url", null) ?: return
-        val sessionCookie = prefs.getString("session_cookie", null) ?: return
-        val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
-        val includeNew = prefs.getBoolean("widget_include_new", true)
-
-        val endpoint = when (deck) {
-            "vocab" -> "$serverUrl/api/flashcards/review?includeNew=$includeNew&limit=20"
-            "kanji" -> "$serverUrl/api/kanji/review?includeNew=$includeNew&limit=20"
-            else -> "$serverUrl/api/review/mixed?includeNew=$includeNew&limit=20"
-        }
-
-        val response = NetworkUtils.get(endpoint, sessionCookie) ?: return
-        val json = try { JSONObject(response) } catch (_: Exception) { return }
-        val cards = json.optJSONArray("cards") ?: JSONArray()
-        prefs.edit()
-            .putString(KEY_QUEUE, cards.toString())
-            .putBoolean(KEY_REVEALED, false)
-            .apply()
-    }
-
-    private fun gradeCurrentCard(context: Context, rating: Int) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
-        val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
-        if (queue.length() == 0) return
-
-        val current = queue.getJSONObject(0)
-        val nextQueue = JSONArray()
-        for (i in 1 until queue.length()) {
-            nextQueue.put(queue.getJSONObject(i))
-        }
-        prefs.edit()
-            .putString(KEY_QUEUE, nextQueue.toString())
-            .putBoolean(KEY_REVEALED, false)
-            .apply()
-
-        val serverUrl = prefs.getString("server_url", null) ?: return
-        val sessionCookie = prefs.getString("session_cookie", null) ?: return
-        val isKanji = current.optString("type", "") == "kanji" || current.has("character")
-        val endpoint = if (isKanji) "$serverUrl/api/kanji/review" else "$serverUrl/api/flashcards/review"
-        val payload = JSONObject().apply {
-            put("cardId", current.optString("id", ""))
-            put("rating", rating)
-        }
-        NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
-
-        if (nextQueue.length() == 0) {
-            fetchDueCards(context)
-        }
     }
 }

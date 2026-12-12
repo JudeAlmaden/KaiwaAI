@@ -70,7 +70,6 @@ export interface AppBlockerPlugin {
   setWidgetConfig?(options: {
     deck: string;
     includeNew: boolean;
-    emptyBehavior: string;
     theme?: string;
     showReading?: boolean;
   }): Promise<void>;
