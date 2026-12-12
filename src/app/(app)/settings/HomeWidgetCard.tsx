@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Cards, Moon, Sun } from "@phosphor-icons/react";
 import {
   getWidgetConfig,
@@ -9,6 +9,7 @@ import {
   type WidgetDeck,
   type WidgetTheme,
 } from "@/lib/widget-config";
+import { getLearningConfig } from "@/lib/learning-config";
 import { Surface } from "../ui";
 
 const DECK_OPTIONS: { value: WidgetDeck; label: string }[] = [
@@ -27,13 +28,31 @@ export default function HomeWidgetCard() {
   const [config, setConfig] = useState<WidgetConfig>(() => getWidgetConfig());
   const [previewFlipped, setPreviewFlipped] = useState(false);
 
+  // The widget cannot read the web settings, so every push carries the learning
+  // values it needs to queue and grade cards the same way Focus Guard does.
+  function pushToNative(next: WidgetConfig) {
+    const learning = getLearningConfig();
+    import("@/plugins/app-blocker")
+      .then(({ AppBlocker }) =>
+        AppBlocker.setWidgetConfig?.({
+          ...next,
+          maxLearningPool: learning.maxLearningPool,
+          desiredRetention: learning.desiredRetention,
+        })
+      )
+      .catch(() => {});
+  }
+
   function update(patch: Partial<WidgetConfig>) {
     const next = setWidgetConfig({ ...config, ...patch });
     setConfig(next);
-    import("@/plugins/app-blocker")
-      .then(({ AppBlocker }) => AppBlocker.setWidgetConfig?.(next))
-      .catch(() => {});
+    pushToNative(next);
   }
+
+  // A change in Learning settings must reach the widget too, so re-send on open.
+  useEffect(() => {
+    pushToNative(getWidgetConfig());
+  }, []);
 
   const sample = PREVIEW_SAMPLE[config.deck];
   const isDark = config.theme === "dark";
@@ -62,46 +81,49 @@ export default function HomeWidgetCard() {
         </div>
         <div
           onClick={() => setPreviewFlipped((f) => !f)}
-          className={`cursor-pointer select-none rounded-2xl border-2 p-4 transition-all shadow-sm ${
+          className={`cursor-pointer select-none rounded-3xl border-2 p-4 transition-all shadow-sm ${
             isDark
-              ? "bg-[#18181B] border-[#27272A] text-[#FAFAFA]"
-              : "bg-white border-border text-[#111827]"
+              ? "bg-[#1C1820] border-[#332C3D] text-[#F5F1FA]"
+              : "bg-white border-[#EFE7F5] text-[#3A3247]"
           }`}
         >
-          <div className="flex items-center justify-between text-[11px] font-bold opacity-70 mb-2">
-            <span>
+          <div className="flex items-center justify-between text-[11px] font-bold mb-2">
+            <span className={isDark ? "text-[#A79FB3]" : "text-[#8B8499]"}>
               KaiwaAI · {DECK_OPTIONS.find((d) => d.value === config.deck)?.label}
             </span>
-            <span className="rounded-full bg-indigo-ai/15 text-indigo-ai px-2 py-0.5 text-[10px] font-extrabold">
-              4 due · ↻
+            <span className="flex items-center gap-2">
+              <span className="rounded-full bg-[#EFE9FF] px-2 py-0.5 text-[10px] font-extrabold text-[#5B3FD6]">
+                4 left
+              </span>
+              <span className={isDark ? "text-[#A79FB3]" : "text-[#8B8499]"}>↻</span>
             </span>
           </div>
 
           <div className="py-3 text-center">
             <p className="font-jp text-2xl font-bold">{sample.front}</p>
             {previewFlipped && (
-              <p className={`mt-1 text-xs ${isDark ? "text-zinc-300" : "text-muted"}`}>
+              <p className={`mt-1 text-xs ${isDark ? "text-[#C9C1D6]" : "text-[#6B6472]"}`}>
                 {config.showReading ? `${sample.reading} — ${sample.meaning}` : sample.meaning}
               </p>
             )}
           </div>
 
           {!previewFlipped ? (
-            <div className="mt-2 rounded-xl bg-indigo-ai py-1.5 text-center text-xs font-bold text-white">
+            <div className="mt-2 rounded-xl border-b-4 border-[#5B3FD6] bg-[#7C5CFF] py-1.5 text-center text-xs font-bold text-white">
               Tap to reveal
             </div>
           ) : (
-            <div className="mt-2 grid grid-cols-4 gap-1.5 text-[11px] font-bold">
-              <span className="rounded-xl bg-rose-500/15 text-rose-500 py-1.5 text-center">
+            <div className="mt-2 grid grid-cols-4 gap-1.5 text-[11px] font-bold text-white">
+              <span className="rounded-xl border-b-4 border-[#E4507F] bg-[#FF6B9D] py-1.5 text-center">
                 Again
               </span>
-              <span className="rounded-xl bg-amber-500/15 text-amber-500 py-1.5 text-center">
+              <span className="rounded-xl border-b-4 border-[#E09A2B] bg-[#FFB23E] py-1.5 text-center">
                 Hard
               </span>
-              <span className="rounded-xl bg-indigo-ai text-white py-1.5 text-center">
+              <span className="rounded-xl border-b-4 border-[#5B3FD6] bg-[#7C5CFF] py-1.5 text-center">
                 Good
               </span>
-              <span className="rounded-xl bg-emerald-500/15 text-emerald-500 py-1.5 text-center">
+              <span className="rounded-xl border-b-4 border-[#1FA88D] bg-[#2EC4A6] py-1.5 text-center">
                 Easy
               </span>
             </div>

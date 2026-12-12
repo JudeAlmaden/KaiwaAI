@@ -221,12 +221,17 @@ class AppBlockerPlugin : Plugin() {
         val includeNew = call.getBoolean("includeNew") ?: true
         val theme = call.getString("theme") ?: "light"
         val showReading = call.getBoolean("showReading") ?: true
+        // The widget cannot read the web learning settings, so it gets them here.
+        val maxLearningPool = call.getInt("maxLearningPool") ?: 20
+        val desiredRetention = call.getDouble("desiredRetention") ?: 0.9
 
         prefs.edit()
             .putString("widget_deck", deck)
             .putBoolean("widget_include_new", includeNew)
             .putString("widget_theme", theme)
             .putBoolean("widget_show_reading", showReading)
+            .putInt("widget_max_learning_pool", maxLearningPool)
+            .putFloat("widget_desired_retention", desiredRetention.toFloat())
             .remove("widget_empty_behavior")
             .apply()
 

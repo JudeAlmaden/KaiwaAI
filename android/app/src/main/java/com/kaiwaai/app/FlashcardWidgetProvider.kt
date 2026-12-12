@@ -90,10 +90,16 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
 
             val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
             val includeNew = prefs.getBoolean("widget_include_new", true)
-            // studyMode=all ignores the due date, so the widget never runs dry.
-            // learningRatio=0 keeps new words out when the user turned them off.
-            val ratio = if (includeNew) "0.5" else "0"
-            val query = "studyMode=all&limit=$WIDGET_CARD_LIMIT&learningRatio=$ratio"
+            // Same session shape as Focus Guard: due cards first, then the least
+            // recently seen cards, so the widget rotates through the deck instead
+            // of replaying the weakest cards forever. `fill=1` keeps the queue at
+            // its card count when nothing is due. learningRatio=0 keeps new words
+            // out when the user turned them off.
+            val ratio = if (includeNew) 0.5 else 0.0
+            val newPerSession = Math.ceil(WIDGET_CARD_LIMIT * ratio).toInt()
+            val maxLearningPool = prefs.getInt("widget_max_learning_pool", 20)
+            val query = "studyMode=due&limit=$WIDGET_CARD_LIMIT&learningRatio=$ratio" +
+                "&fill=1&newPerSession=$newPerSession&maxLearningPool=$maxLearningPool"
 
             val endpoint = when (deck) {
                 "vocab" -> "$serverUrl/api/flashcards/review?$query"
@@ -141,6 +147,10 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             val payload = JSONObject().apply {
                 put("cardId", current.optString("id", ""))
                 put("grade", grade)
+                // Match Focus Guard: a quick tap on the home screen must not
+                // count as a lapse, and intervals follow the learner's retention.
+                put("fromLock", true)
+                put("desiredRetention", prefs.getFloat("widget_desired_retention", 0.9f).toDouble())
             }
             val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
             if (response == null) {
@@ -149,9 +159,25 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            val nextQueue = JSONArray()
+            val remaining = ArrayList<JSONObject>()
             for (i in 1 until queue.length()) {
-                nextQueue.put(queue.getJSONObject(i))
+                remaining.add(queue.getJSONObject(i))
+            }
+            // Focus Guard puts a failed card back a couple of cards later instead
+            // of dropping it, so the learner meets it again in the same session.
+            // Do the same here, so a card you cannot recall can be retried from
+            // the home screen without opening the app.
+            if (grade == 0) {
+                val bufferSize = Math.min(2, Math.max(0, queue.length() / 2 - 1))
+                val minIndex = Math.min(1 + bufferSize, remaining.size)
+                val span = remaining.size - minIndex + 1
+                val insertIndex =
+                    if (span > 0) minIndex + (Math.random() * span).toInt() else remaining.size
+                remaining.add(insertIndex, current)
+            }
+            val nextQueue = JSONArray()
+            for (card in remaining) {
+                nextQueue.put(card)
             }
             prefs.edit()
                 .putString(KEY_QUEUE, nextQueue.toString())
@@ -228,13 +254,16 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             "setBackgroundResource",
             if (isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
         )
-        views.setTextColor(R.id.widget_front_text, if (isDark) 0xFFFAFAFA.toInt() else 0xFF111827.toInt())
-        views.setTextColor(R.id.widget_back_text, if (isDark) 0xFFD4D4D8.toInt() else 0xFF4B5563.toInt())
-        views.setTextColor(R.id.widget_deck_label, if (isDark) 0xFFA1A1AA.toInt() else 0xFF6B7280.toInt())
-        views.setTextViewText(R.id.widget_deck_label, "KaiwaAI • ${deck.replaceFirstChar { it.uppercase() }}")
+        // Same palette as the app, so the widget and Focus Guard look related.
+        views.setTextColor(R.id.widget_front_text, if (isDark) 0xFFF5F1FA.toInt() else 0xFF3A3247.toInt())
+        views.setTextColor(R.id.widget_back_text, if (isDark) 0xFFC9C1D6.toInt() else 0xFF6B6472.toInt())
+        views.setTextColor(R.id.widget_deck_label, if (isDark) 0xFFA79FB3.toInt() else 0xFF8B8499.toInt())
+        views.setTextColor(R.id.widget_refresh_btn, if (isDark) 0xFFA79FB3.toInt() else 0xFF8B8499.toInt())
+        views.setTextColor(R.id.widget_due_badge, if (isDark) 0xFFCBBBFF.toInt() else 0xFF5B3FD6.toInt())
+        views.setTextViewText(R.id.widget_deck_label, "KaiwaAI · ${deck.replaceFirstChar { it.uppercase() }}")
         views.setTextViewText(
             R.id.widget_due_badge,
-            if (queue.length() > 0) "${queue.length()} due" else ""
+            if (queue.length() > 0) "${queue.length()} left" else ""
         )
 
         val openAppIntent = PendingIntent.getActivity(
@@ -257,7 +286,9 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_back_text, View.GONE)
             views.setViewVisibility(R.id.widget_reveal_btn, View.GONE)
             views.setViewVisibility(R.id.widget_grade_row, View.GONE)
+            views.setViewVisibility(R.id.widget_due_badge, View.GONE)
         } else {
+            views.setViewVisibility(R.id.widget_due_badge, View.VISIBLE)
             val card = queue.getJSONObject(0)
             val front = card.optString("front", card.optString("word", card.optString("character", "")))
             val reading = if (showReading) card.optString("reading", "") else ""
@@ -287,10 +318,10 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_back_text, View.GONE)
                 views.setViewVisibility(R.id.widget_reveal_btn, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_grade_row, View.GONE)
-                views.setOnClickPendingIntent(
-                    R.id.widget_reveal_btn,
-                    broadcastIntent(context, ACTION_REVEAL, 105)
-                )
+                                val revealIntent = broadcastIntent(context, ACTION_REVEAL, 105)
+                views.setOnClickPendingIntent(R.id.widget_reveal_btn, revealIntent)
+                // Tap the card itself too, like tapping a card in the app.
+                views.setOnClickPendingIntent(R.id.widget_front_text, revealIntent)
             }
         }
 
