@@ -159,9 +159,25 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            val nextQueue = JSONArray()
+            val remaining = ArrayList<JSONObject>()
             for (i in 1 until queue.length()) {
-                nextQueue.put(queue.getJSONObject(i))
+                remaining.add(queue.getJSONObject(i))
+            }
+            // Focus Guard puts a failed card back a couple of cards later instead
+            // of dropping it, so the learner meets it again in the same session.
+            // Do the same here, so a card you cannot recall can be retried from
+            // the home screen without opening the app.
+            if (grade == 0) {
+                val bufferSize = Math.min(2, Math.max(0, queue.length() / 2 - 1))
+                val minIndex = Math.min(1 + bufferSize, remaining.size)
+                val span = remaining.size - minIndex + 1
+                val insertIndex =
+                    if (span > 0) minIndex + (Math.random() * span).toInt() else remaining.size
+                remaining.add(insertIndex, current)
+            }
+            val nextQueue = JSONArray()
+            for (card in remaining) {
+                nextQueue.put(card)
             }
             prefs.edit()
                 .putString(KEY_QUEUE, nextQueue.toString())
