@@ -7,7 +7,6 @@ import {
   setWidgetConfig,
   type WidgetConfig,
   type WidgetDeck,
-  type WidgetEmptyBehavior,
   type WidgetTheme,
 } from "@/lib/widget-config";
 import { Surface } from "../ui";
@@ -16,11 +15,6 @@ const DECK_OPTIONS: { value: WidgetDeck; label: string }[] = [
   { value: "mixed", label: "Mixed" },
   { value: "vocab", label: "Vocabulary" },
   { value: "kanji", label: "Kanji" },
-];
-
-const EMPTY_OPTIONS: { value: WidgetEmptyBehavior; label: string }[] = [
-  { value: "caught_up", label: "All caught up" },
-  { value: "study_ahead", label: "Study ahead" },
 ];
 
 const PREVIEW_SAMPLE: Record<WidgetDeck, { front: string; reading: string; meaning: string }> = {
@@ -210,27 +204,9 @@ export default function HomeWidgetCard() {
           </button>
         </div>
 
-        <div>
-          <label className="block text-xs font-bold text-muted mb-1.5">
-            When caught up
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {EMPTY_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => update({ emptyBehavior: opt.value })}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border-2 transition cursor-pointer ${
-                  config.emptyBehavior === opt.value
-                    ? "bg-indigo-ai text-white border-indigo-ai shadow-sm"
-                    : "bg-card text-fg border-border hover:border-indigo-ai/60"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <p className="text-xs text-muted">
+          The widget always keeps one card ready, even after you finish your due reviews.
+        </p>
       </div>
     </Surface>
   );

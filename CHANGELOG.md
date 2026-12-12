@@ -2,6 +2,22 @@
 
 All notable changes to KaiwaAI are documented in this file.
 
+## [2.9.1] - 2026-12-12
+
+### Fixed
+- **Home-screen widget showed no cards** — the widget read `server_url` and `session_cookie` from `SharedPreferences`, but nothing ever wrote them, so every fetch returned early and the widget sat on its empty text. `MainActivity` now copies the WebView origin and cookie into those keys on resume, pause and stop (and once more 2.5 s after resume for a cold start), then asks the widget to reload.
+- **Widget never loaded on its own** — `FlashcardWidgetProvider.onUpdate` only repainted the saved queue and `onEnabled` did not exist, so a new widget stayed empty until the ↻ tap. Both now paint the saved queue and start a background fetch (single-flight, so updates cannot stack).
+- **Empty state mismatch** — the widget only showed cards when the app had already queued some. It now always requests `studyMode=all`, so a card shows even when nothing is due. Error states are one message: `Loading cards…` while empty, `Tap ↻ to retry` after a failed fetch.
+- **Grades were rejected** — the widget posted `{ cardId, rating }` with ratings 1–4, but `/api/flashcards/review` and `/api/kanji/review` expect `{ cardId, grade }` with 0–3, so every grade got a 400 while the widget dropped the card locally. The widget now sends `grade` 0–3 (`Again`, `Hard`, `Good`, `Easy`) and keeps the card in the queue if the server does not accept the grade.
+- **"Include new cards" toggle had no effect** — the widget sent `includeNew`, which no review route reads. It now sends `learningRatio=0` when the toggle is off and `0.5` when it is on.
+- **Kanji cards showed no back text** — kanji payloads use `meanings` / `readingsOn` / `readingsKun`, which the widget never read. It now falls back to those fields when `meaning` / `reading` are absent.
+
+### Removed
+- **Widget "When caught up" setting** — removed the `All caught up` / `Study ahead` choice from Settings → Mobile (`HomeWidgetCard`), from `widget-config.ts` (`emptyBehavior`, `WidgetEmptyBehavior`), from the `setWidgetConfig` plugin type, and from `AppBlockerPlugin.setWidgetConfig` (the `widget_empty_behavior` key is cleared on the next save). The widget always serves the next card, so the choice had no meaning. Older saved configs still load: the extra field is ignored.
+
+### Technical
+- Modified: `android/app/src/main/java/com/kaiwaai/app/MainActivity.kt`, `android/app/src/main/java/com/kaiwaai/app/FlashcardWidgetProvider.kt`, `android/app/src/main/java/com/kaiwaai/app/AppBlockerPlugin.kt`, `src/lib/widget-config.ts`, `src/app/(app)/settings/HomeWidgetCard.tsx`, `src/plugins/app-blocker/definitions.ts`, `android/app/build.gradle`, `package.json`
+
 ## [2.9.0] - 2026-12-11
 
 ### Added
