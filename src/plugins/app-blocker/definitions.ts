@@ -72,6 +72,9 @@ export interface AppBlockerPlugin {
     includeNew: boolean;
     theme?: string;
     showReading?: boolean;
+    /** Copied from Learning settings so the widget grades like Focus Guard. */
+    maxLearningPool?: number;
+    desiredRetention?: number;
   }): Promise<void>;
 
   /**
