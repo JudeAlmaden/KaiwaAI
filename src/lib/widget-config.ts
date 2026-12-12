@@ -1,13 +1,11 @@
 // Client-side configuration for the Android home-screen flashcard widget.
 
 export type WidgetDeck = "mixed" | "vocab" | "kanji";
-export type WidgetEmptyBehavior = "caught_up" | "study_ahead";
 export type WidgetTheme = "light" | "dark";
 
 export type WidgetConfig = {
   deck: WidgetDeck;
   includeNew: boolean;
-  emptyBehavior: WidgetEmptyBehavior;
   theme: WidgetTheme;
   showReading: boolean;
 };
@@ -17,11 +15,13 @@ const STORAGE_KEY = "kaiwa_home_widget_config";
 export const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
   deck: "mixed",
   includeNew: true,
-  emptyBehavior: "caught_up",
   theme: "light",
   showReading: true,
 };
 
+// Older builds saved an `emptyBehavior` field (All caught up / Study ahead).
+// The widget now always serves a card, so the field is ignored and dropped on
+// the next save.
 export function getWidgetConfig(): WidgetConfig {
   if (typeof window === "undefined") return DEFAULT_WIDGET_CONFIG;
   try {
@@ -37,10 +37,6 @@ export function getWidgetConfig(): WidgetConfig {
         typeof parsed.includeNew === "boolean"
           ? parsed.includeNew
           : DEFAULT_WIDGET_CONFIG.includeNew,
-      emptyBehavior:
-        parsed.emptyBehavior === "study_ahead" || parsed.emptyBehavior === "caught_up"
-          ? parsed.emptyBehavior
-          : DEFAULT_WIDGET_CONFIG.emptyBehavior,
       theme:
         parsed.theme === "dark" || parsed.theme === "light"
           ? parsed.theme
