@@ -127,38 +127,18 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 .apply()
         }
 
-        private fun gradeCurrentCard(context: Context, grade: Int) {
+        /**
+         * Take the front card off the queue for `grade` and persist the new
+         * queue. No network, so the caller can repaint at once. Returns the card
+         * that still needs syncing, or null when the queue was already empty.
+         */
+        private fun dequeueCurrentCard(context: Context, grade: Int): JSONObject? {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
             val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
-            if (queue.length() == 0) return
+            if (queue.length() == 0) return null
 
             val current = queue.getJSONObject(0)
-            val serverUrl = prefs.getString("server_url", null)
-            val sessionCookie = prefs.getString("session_cookie", null)
-            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                return
-            }
-
-            val isKanji = current.optString("type", "") == "kanji" || current.has("character")
-            val endpoint = if (isKanji) "$serverUrl/api/kanji/review" else "$serverUrl/api/flashcards/review"
-            // The review routes take `grade` 0-3 (Again, Hard, Good, Easy).
-            val payload = JSONObject().apply {
-                put("cardId", current.optString("id", ""))
-                put("grade", grade)
-                // Match Focus Guard: a quick tap on the home screen must not
-                // count as a lapse, and intervals follow the learner's retention.
-                put("fromLock", true)
-                put("desiredRetention", prefs.getFloat("widget_desired_retention", 0.9f).toDouble())
-            }
-            val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
-            if (response == null) {
-                // The server did not take the grade: keep the card so it can be retried.
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                return
-            }
-
             val remaining = ArrayList<JSONObject>()
             for (i in 1 until queue.length()) {
                 remaining.add(queue.getJSONObject(i))
@@ -184,8 +164,47 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 .putBoolean(KEY_REVEALED, false)
                 .putBoolean(KEY_FETCH_FAILED, false)
                 .apply()
+            return current
+        }
 
-            if (nextQueue.length() == 0) {
+        /**
+         * Send one grade to the server. Runs off the UI thread after the widget
+         * has already advanced. A failed post leaves the card due server-side,
+         * so a refetch brings it back instead of losing the grade.
+         */
+        private fun syncGrade(context: Context, card: JSONObject, grade: Int) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val serverUrl = prefs.getString("server_url", null)
+            val sessionCookie = prefs.getString("session_cookie", null)
+            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                return
+            }
+
+            val isKanji = card.optString("type", "") == "kanji" || card.has("character")
+            val endpoint = if (isKanji) "$serverUrl/api/kanji/review" else "$serverUrl/api/flashcards/review"
+            // The review routes take `grade` 0-3 (Again, Hard, Good, Easy).
+            val payload = JSONObject().apply {
+                put("cardId", card.optString("id", ""))
+                put("grade", grade)
+                // Match Focus Guard: a quick tap on the home screen must not
+                // count as a lapse, and intervals follow the learner's retention.
+                put("fromLock", true)
+                put("desiredRetention", prefs.getFloat("widget_desired_retention", 0.9f).toDouble())
+            }
+            val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
+            if (response == null) {
+                // The server did not take the grade: refetch so the card, still
+                // due server-side, returns to the front of the queue.
+                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+                fetchCards(context)
+                return
+            }
+
+            // Top the queue back up when the session runs dry.
+            val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
+            val empty = try { JSONArray(queueStr).length() == 0 } catch (_: Exception) { true }
+            if (empty) {
                 fetchCards(context)
             }
         }
@@ -214,10 +233,15 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             }
             ACTION_GRADE -> {
                 val rating = intent.getIntExtra(EXTRA_RATING, 2)
+                // Optimistic: advance the queue and repaint before any network
+                // call, so tapping a grade never waits to show the next card.
+                val graded = dequeueCurrentCard(context, rating)
+                updateAllWidgets(context)
+                if (graded == null) return
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        gradeCurrentCard(context, rating)
+                        syncGrade(context, graded, rating)
                     } finally {
                         updateAllWidgets(context)
                         pending.finish()

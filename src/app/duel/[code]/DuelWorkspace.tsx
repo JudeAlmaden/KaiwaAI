@@ -263,6 +263,18 @@ export default function DuelWorkspace({ code }: { code: string }) {
       });
     }
 
+    // Optimistically drop the graded card so the next one appears instantly.
+    // The refetch reconciles the queue in the background. Skip this when a
+    // missed new word must be re-learned, or when this was the last card, so
+    // the server-driven Learn / Add Challenge state is correct.
+    if (match && match.reviewQueue.length > 1 && !missedNewEntryId) {
+      setMatch((prev) =>
+        prev ? { ...prev, reviewQueue: prev.reviewQueue.slice(1) } : prev
+      );
+      void loadMatch();
+      return;
+    }
+
     await loadMatch();
   }
 
@@ -293,6 +305,8 @@ export default function DuelWorkspace({ code }: { code: string }) {
 
   async function handleSaveWordPayload(id: string, word: string, reading: string, meaning: string) {
     if (savedIds.has(id)) return;
+    // Optimistic: mark saved right away, then roll back if the POST fails.
+    setSavedIds((prev) => new Set(prev).add(id));
     try {
       const res = await fetch("/api/flashcards", {
         method: "POST",
@@ -307,11 +321,13 @@ export default function DuelWorkspace({ code }: { code: string }) {
           },
         }),
       });
-      if (res.ok) {
-        setSavedIds((prev) => new Set(prev).add(id));
-      }
+      if (!res.ok) throw new Error("save failed");
     } catch {
-      // ignore
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
