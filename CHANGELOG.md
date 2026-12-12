@@ -2,6 +2,15 @@
 
 All notable changes to KaiwaAI are documented in this file.
 
+## [2.9.3] - 2026-12-12
+
+### Changed
+- **Optimistic grading in the home-screen widget and Shared Vocab Duels** — grading a card no longer waits for the server round-trip before moving on. The Android widget now removes the graded card, repaints and updates the queue locally first, then syncs the grade in the background (a failed sync refetches so the still-due card returns instead of being lost). In Duels, tapping `Next Card` advances the quiz queue instantly and reconciles with a background refetch (the last card and the missed-new-word re-learn still wait for the server so the Learn / Add Challenge state stays correct), and saving a word to `/vocab` from the Learn step or the deck updates immediately with rollback if the save fails.
+
+### Technical
+- Modified: `android/app/src/main/java/com/kaiwaai/app/FlashcardWidgetProvider.kt`, `src/app/duel/[code]/DuelWorkspace.tsx`, `package.json`
+- Tests: `npx tsc --noEmit` clean, `npm run lint` clean
+
 ## [2.9.2] - 2026-12-12
 
 ### Fixed
