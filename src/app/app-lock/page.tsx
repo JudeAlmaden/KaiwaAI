@@ -9,6 +9,7 @@ import { getUnlockStatus, grantUnlock } from '@/lib/app-blocker-unlock';
 import { FALLBACK_OFFLINE_CARDS, FALLBACK_OFFLINE_KANJI_CARDS } from '@/lib/fallback-cards';
 import Kai from '@/app/Kai';
 import ReviewCard, { Card } from '@/app/(app)/review/ReviewCard';
+import { GlyphPreload, cardGlyphs } from '@/app/(app)/review/components/GlyphPreload';
 import OfflineBanner from '@/components/OfflineBanner';
 import { getLearningConfig } from '@/lib/learning-config';
 import { resolveShowFurigana } from '@/lib/review/furigana';
@@ -673,6 +674,9 @@ export default function StandaloneAppLockPage() {
       </div>
 
       <main className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-4 max-w-md mx-auto w-full">
+        <GlyphPreload
+          chars={cards.slice(currentIndex + 1, currentIndex + 4).flatMap(cardGlyphs)}
+        />
         <ReviewCard
           key={`${currentCard.id}-${cardEpoch}`}
           card={currentCard}

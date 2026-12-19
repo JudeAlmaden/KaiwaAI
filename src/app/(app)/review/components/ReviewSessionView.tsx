@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import OfflineBanner from "@/components/OfflineBanner";
 import ReviewCard from "../ReviewCard";
+import { GlyphPreload, cardGlyphs } from "./GlyphPreload";
 import { formatComposition, type CompositionCounts } from "@/lib/review/composition";
 import { resolveShowFurigana } from "@/lib/review/furigana";
 import type { FuriganaMode } from "@/lib/review/types";
@@ -66,6 +67,11 @@ export function ReviewSessionView({
   // Guard against a transient empty queue between the last grade and phase flip
   if (!card) return null;
 
+  // Warm the font slices for the next few cards while this one is on screen.
+  const preloadChars = [...activePool.slice(1, 4), ...incomingQueue.slice(0, 3)].flatMap(
+    cardGlyphs
+  );
+
   const doneCount = total - (activePool.length + incomingQueue.length);
   const pct = total ? (doneCount / total) * 100 : 0;
   const isAppBlockerSession =
@@ -74,6 +80,7 @@ export function ReviewSessionView({
 
   return (
     <div className="flex flex-1 flex-col" data-hide-bottom-nav="true">
+      <GlyphPreload chars={preloadChars} />
       <OfflineBanner isAppBlockerMode={isAppBlockerSession} />
       {/* progress */}
       <div className="px-5 pt-4 sm:px-8">
