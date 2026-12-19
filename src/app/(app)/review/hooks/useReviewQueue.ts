@@ -3,8 +3,6 @@
 import { useCallback, useState } from "react";
 import type { ActiveCard, Card, Setup } from "../types";
 import { getLearningConfig } from "@/lib/learning-config";
-import type { ComponentContext } from "@/lib/kanji-mnemonic/types";
-import { saveKanjiMnemonicClient } from "@/lib/kanji-mnemonic/save-client";
 import {
   summarizeComposition,
   type CompositionCounts,
@@ -21,8 +19,6 @@ export function useReviewQueue(setup: Setup, onDone: () => void) {
   const [flipped, setFlipped] = useState(false);
   const [cardEpoch, setCardEpoch] = useState(0);
   const [tally, setTally] = useState({ again: 0, good: 0 });
-  const [showHint, setShowHint] = useState(false);
-  const [generatingMnemonic, setGeneratingMnemonic] = useState(false);
 
   const initSession = useCallback((cards: Card[], sessionSetup: Setup) => {
     // Shuffle for mixed direction
@@ -51,97 +47,7 @@ export function useReviewQueue(setup: Setup, onDone: () => void) {
     setTally({ again: 0, good: 0 });
     setFlipped(false);
     setCardEpoch((e) => e + 1);
-    setShowHint(false);
   }, []);
-
-  const handleGenerateMnemonic = useCallback(
-    async (
-      kanji: {
-        character: string;
-        meanings: string[];
-        primitives?: string[];
-        components?: ComponentContext[];
-        heisigKeyword?: string | null;
-        heisigNumber?: number | null;
-      },
-      isRegenerate: boolean
-    ) => {
-      if (isRegenerate) {
-        const confirmed = window.confirm(
-          "⚠️ Are you sure you want to regenerate the mnemonic?\n\nThis will replace the existing mnemonic with a new one."
-        );
-        if (!confirmed) return;
-      }
-
-      setGeneratingMnemonic(true);
-      try {
-        const { generateKanjiMnemonicClient } = await import("@/lib/kanji-mnemonic-client");
-
-        const mnemonic = await generateKanjiMnemonicClient({
-          character: kanji.character,
-          meanings: kanji.meanings,
-          primitives: kanji.primitives,
-          components: kanji.components,
-          heisigKeyword: kanji.heisigKeyword,
-          heisigNumber: kanji.heisigNumber,
-        });
-
-        await saveKanjiMnemonicClient(kanji.character, mnemonic);
-
-        // Update the current card in activePool
-        setActivePool((prev) => {
-          const updated = [...prev];
-          if (updated[0]) {
-            updated[0] = { ...updated[0], mnemonic };
-          }
-          return updated;
-        });
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : "Failed to generate mnemonic";
-        if (errorMsg === "NO_API_KEY") {
-          alert("💡 Add your Gemini API key in Settings to generate mnemonics.\n\nThis feature uses your own API key (BYOK).");
-        } else if (errorMsg === "BAD_API_KEY") {
-          alert("❌ Invalid API key. Check your Gemini key in Settings.");
-        } else if (errorMsg === "RATE_LIMIT") {
-          alert("⏳ Rate limit exceeded. Please try again in a moment.");
-        } else {
-          alert(`Failed to generate mnemonic: ${errorMsg}`);
-        }
-      } finally {
-        setGeneratingMnemonic(false);
-      }
-    },
-    []
-  );
-
-  const handleShowHint = useCallback(async () => {
-    const card = activePool[0];
-    if (!card) return;
-
-    // Only for kanji cards
-    const cardType = card.type || setup.reviewType;
-    if (cardType === "vocabulary") return;
-
-    // If mnemonic already exists, just show it
-    if (card.mnemonic) {
-      setShowHint(true);
-      return;
-    }
-
-    // Otherwise, generate it
-    await handleGenerateMnemonic(
-      {
-        character: card.character!,
-        meanings: card.meanings ?? [],
-        primitives: card.primitives,
-        components: card.components,
-        heisigKeyword: card.heisigKeyword,
-        heisigNumber: card.heisigNumber,
-      },
-      false
-    );
-    setShowHint(true);
-  }, [activePool, setup.reviewType, handleGenerateMnemonic]);
 
   const fetchMoreCards = useCallback(async (): Promise<ActiveCard[]> => {
     const endpoint =
@@ -293,7 +199,6 @@ export function useReviewQueue(setup: Setup, onDone: () => void) {
 
       setFlipped(false);
       setCardEpoch((e) => e + 1);
-      setShowHint(false); // Reset hint when moving to next card
     },
     [activePool, incomingQueue, postedCardIds, passedCardIds, setup, fetchMoreCards, onDone]
   );
@@ -313,14 +218,9 @@ export function useReviewQueue(setup: Setup, onDone: () => void) {
     setFlipped,
     cardEpoch,
     tally,
-    showHint,
-    setShowHint,
-    generatingMnemonic,
     currentCard,
     isCardFailed,
     initSession,
-    handleGenerateMnemonic,
-    handleShowHint,
     grade,
   };
 }
