@@ -38,10 +38,6 @@ export interface ReviewCardProps {
   flipped: boolean;
   onFlip: () => void;
   onGrade: (grade: number) => void;
-  showHint?: boolean;
-  generatingMnemonic?: boolean;
-  onToggleHint?: () => void;
-  onGenerateMnemonic?: (isRegenerate: boolean) => void;
   showFurigana?: boolean;
   disabledGrades?: number[];
 }
@@ -52,10 +48,6 @@ export default function ReviewCard({
   flipped,
   onFlip,
   onGrade,
-  showHint = false,
-  generatingMnemonic = false,
-  onToggleHint,
-  onGenerateMnemonic,
   showFurigana = true,
   disabledGrades = [],
 }: ReviewCardProps) {
@@ -116,7 +108,6 @@ export default function ReviewCard({
   const autoGrade = gradeFromRecallMs({
     elapsedMs: effectiveElapsedMs,
     direction: card._dir,
-    usedHint: showHint,
     disabledGrades,
   });
   const autoMeta = GRADES.find((g) => g.grade === autoGrade) ?? GRADES[2];
@@ -227,102 +218,6 @@ export default function ReviewCard({
                   </div>
                 )}
                 <p className="mt-5 text-xs text-muted/80">Tap or press Space to flip</p>
-                {!isJpToEn && onToggleHint && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleHint();
-                    }}
-                    disabled={generatingMnemonic}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border-2 border-mint/30 bg-mint/5 px-4 py-2 text-xs font-bold text-mint transition-colors hover:bg-mint/10 disabled:opacity-50"
-                  >
-                    <Lightbulb size={14} />
-                    <span>
-                      {generatingMnemonic
-                        ? "Generating..."
-                        : showHint
-                        ? "Hide hint"
-                        : "Show hint"}
-                    </span>
-                  </button>
-                )}
-                {isJpToEn && onToggleHint && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleHint();
-                    }}
-                    disabled={generatingMnemonic}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border-2 border-mint/30 bg-mint/5 px-4 py-2 text-xs font-bold text-mint transition-colors hover:bg-mint/10 disabled:opacity-50"
-                  >
-                    <Lightbulb size={14} />
-                    <span>
-                      {generatingMnemonic
-                        ? "Generating..."
-                        : showHint
-                        ? "Hide hint"
-                        : "Show hint"}
-                    </span>
-                  </button>
-                )}
-                {showHint && !isJpToEn && card.mnemonic && (
-                  <div
-                    className="mt-3 w-full space-y-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="rounded-2xl border-2 border-mint/30 bg-mint/5 px-3 py-2 text-left">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-mint font-display flex items-center gap-1">
-                        <Lightbulb size={12} /> Mnemonic
-                      </p>
-                      <p className="mt-1 text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-                        {card.mnemonic}
-                      </p>
-                    </div>
-                    {onGenerateMnemonic && (
-                      <button
-                        type="button"
-                        onClick={() => onGenerateMnemonic(true)}
-                        disabled={generatingMnemonic}
-                        className="w-full inline-flex items-center justify-center gap-1 rounded-full border-2 border-mint/30 bg-mint/10 px-3 py-1.5 text-xs font-bold text-mint transition-all hover:bg-mint/20 disabled:opacity-50"
-                      >
-                        <ArrowClockwise size={12} />
-                        <span>
-                          {generatingMnemonic ? "Regenerating..." : "Regenerate"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {showHint && isJpToEn && card.mnemonic && (
-                  <div
-                    className="mt-3 w-full space-y-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="rounded-2xl border-2 border-mint/30 bg-mint/5 px-3 py-2 text-left">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-mint font-display flex items-center gap-1">
-                        <Lightbulb size={12} /> Mnemonic
-                      </p>
-                      <p className="mt-1 text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-                        {card.mnemonic}
-                      </p>
-                    </div>
-                    {onGenerateMnemonic && (
-                      <button
-                        type="button"
-                        onClick={() => onGenerateMnemonic(true)}
-                        disabled={generatingMnemonic}
-                        className="w-full inline-flex items-center justify-center gap-1 rounded-full border-2 border-mint/30 bg-mint/10 px-3 py-1.5 text-xs font-bold text-mint transition-all hover:bg-mint/20 disabled:opacity-50"
-                      >
-                        <ArrowClockwise size={12} />
-                        <span>
-                          {generatingMnemonic ? "Regenerating..." : "Regenerate"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
               </>
             )}
             </div>{/* end card-front-scroll */}

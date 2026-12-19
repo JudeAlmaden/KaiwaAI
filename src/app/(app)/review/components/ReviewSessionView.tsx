@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import OfflineBanner from "@/components/OfflineBanner";
 import ReviewCard from "../ReviewCard";
-import type { ComponentContext } from "@/lib/kanji-mnemonic/types";
 import { formatComposition, type CompositionCounts } from "@/lib/review/composition";
 import { resolveShowFurigana } from "@/lib/review/furigana";
 import type { FuriganaMode } from "@/lib/review/types";
@@ -21,24 +20,9 @@ export type ReviewSessionViewProps = {
   flipped: boolean;
   setFlipped: React.Dispatch<React.SetStateAction<boolean>>;
   cardEpoch: number;
-  showHint: boolean;
-  setShowHint: React.Dispatch<React.SetStateAction<boolean>>;
-  generatingMnemonic: boolean;
   furiganaMode: FuriganaMode;
   onGrade: (g: number) => void;
   onClose: () => void;
-  onShowHint: () => void;
-  onGenerateMnemonic: (
-    kanji: {
-      character: string;
-      meanings: string[];
-      primitives?: string[];
-      components?: ComponentContext[];
-      heisigKeyword?: string | null;
-      heisigNumber?: number | null;
-    },
-    isRegenerate: boolean
-  ) => void;
 };
 
 export function ReviewSessionView({
@@ -52,14 +36,9 @@ export function ReviewSessionView({
   flipped,
   setFlipped,
   cardEpoch,
-  showHint,
-  setShowHint,
-  generatingMnemonic,
   furiganaMode,
   onGrade,
   onClose,
-  onShowHint,
-  onGenerateMnemonic,
 }: ReviewSessionViewProps) {
   const card = activePool[0];
 
@@ -158,28 +137,6 @@ export function ReviewSessionView({
           showFurigana={resolveShowFurigana(furiganaMode, card)}
           onFlip={() => setFlipped((f) => !f)}
           onGrade={onGrade}
-          showHint={showHint}
-          generatingMnemonic={generatingMnemonic}
-          onToggleHint={() => {
-            if (showHint && card.mnemonic) {
-              setShowHint(false);
-            } else {
-              onShowHint();
-            }
-          }}
-          onGenerateMnemonic={(isRegen) => {
-            onGenerateMnemonic(
-              {
-                character: card.character!,
-                meanings: card.meanings ?? [],
-                primitives: card.primitives,
-                components: card.components,
-                heisigKeyword: card.heisigKeyword,
-                heisigNumber: card.heisigNumber,
-              },
-              isRegen
-            );
-          }}
         />
       </div>
     </div>
