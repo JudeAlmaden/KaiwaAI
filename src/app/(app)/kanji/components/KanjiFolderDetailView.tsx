@@ -79,8 +79,17 @@ export default function KanjiFolderDetailView({
             {activeFolder.images.map((img, idx) => (
               <div
                 key={idx}
+                role="button"
+                tabIndex={0}
+                aria-label={`Zoom reference image ${idx + 1}`}
                 onClick={() => onPreviewImage(img)}
-                className="group relative cursor-pointer overflow-hidden rounded-xl border border-border shrink-0 hover:border-indigo-ai transition-all"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onPreviewImage(img);
+                  }
+                }}
+                className="group relative cursor-pointer overflow-hidden rounded-xl border border-border shrink-0 hover:border-indigo-ai transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -118,6 +127,9 @@ export default function KanjiFolderDetailView({
           {entries.map((e) => (
             <div
               key={e.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Open kanji ${e.character}`}
               onClick={() =>
                 onSelectKanji({
                   character: e.character,
@@ -132,7 +144,24 @@ export default function KanjiFolderDetailView({
                   status: e.status,
                 })
               }
-              className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer overflow-hidden aspect-[4/5]"
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  onSelectKanji({
+                    character: e.character,
+                    heisigNumber: e.heisigNumber,
+                    keyword: e.heisigKeyword || e.customMeaning,
+                    meanings: e.meanings,
+                    readingsOn: e.readingsOn,
+                    readingsKun: e.readingsKun,
+                    strokes: e.strokes,
+                    primitives: e.primitives,
+                    mnemonic: e.mnemonic,
+                    status: e.status,
+                  });
+                }
+              }}
+              className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer overflow-hidden aspect-[4/5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
             >
               {/* Top Row: Frame # + Actions */}
               <div className="flex items-center justify-between text-xs">
@@ -148,22 +177,26 @@ export default function KanjiFolderDetailView({
 
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
+                    type="button"
                     onClick={(ev) => {
                       ev.stopPropagation();
                       onRemoveKanjiFromFolder(activeFolder.id, e.kanjiId, e.character);
                     }}
-                    className="p-1 text-muted hover:text-fg text-xs rounded hover:bg-border/60"
+                    className="p-1 text-muted hover:text-fg text-xs rounded hover:bg-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
                     title="Remove from folder"
+                    aria-label={`Remove ${e.character} from folder`}
                   >
                     ✕
                   </button>
                   <button
+                    type="button"
                     onClick={(ev) => {
                       ev.stopPropagation();
                       onDeleteKanji(e.character);
                     }}
-                    className="p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10"
+                    className="p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
                     title="Delete completely"
+                    aria-label={`Delete kanji ${e.character}`}
                   >
                     🗑️
                   </button>

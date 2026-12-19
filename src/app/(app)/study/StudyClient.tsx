@@ -21,6 +21,10 @@ export default function StudyClient() {
     return "vocab";
   });
 
+  // Mount a tab the first time it opens, then keep it mounted so scroll and
+  // filters stay intact. An unopened tab does not fetch its data.
+  const [visitedTabs, setVisitedTabs] = useState<StudyTab[]>([activeTab]);
+
   // React to URL changes (e.g. sidebar nav links doing a soft-navigate)
   useEffect(() => {
     const urlTab = searchParams.get("tab");
@@ -29,6 +33,11 @@ export default function StudyClient() {
       setActiveTab(urlTab);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVisitedTabs((prev) => (prev.includes(activeTab) ? prev : [...prev, activeTab]));
+  }, [activeTab]);
 
   // After mount, reconcile with localStorage if no URL param present
   useEffect(() => {
@@ -101,13 +110,17 @@ export default function StudyClient() {
         </button>
       </div>
 
-      {/* Page content — mount both but hide inactive to preserve scroll position */}
-      <div className={`flex flex-1 flex-col ${activeTab === "vocab" ? "" : "hidden"}`}>
-        <VocabClient />
-      </div>
-      <div className={`flex flex-1 flex-col ${activeTab === "kanji" ? "" : "hidden"}`}>
-        <KanjiClient />
-      </div>
+      {/* Page content — mount each tab on first open, hide inactive to preserve scroll position */}
+      {visitedTabs.includes("vocab") && (
+        <div className={`flex flex-1 flex-col ${activeTab === "vocab" ? "" : "hidden"}`}>
+          <VocabClient />
+        </div>
+      )}
+      {visitedTabs.includes("kanji") && (
+        <div className={`flex flex-1 flex-col ${activeTab === "kanji" ? "" : "hidden"}`}>
+          <KanjiClient />
+        </div>
+      )}
     </div>
   );
 }
