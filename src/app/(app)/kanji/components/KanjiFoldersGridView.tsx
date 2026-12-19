@@ -39,8 +39,17 @@ export default function KanjiFoldersGridView({
       {folders.map((folder) => (
         <div
           key={folder.id}
+          role="button"
+          tabIndex={0}
+          aria-label={`Open folder ${folder.name}`}
           onClick={() => onSelectFolder(folder.id)}
-          className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onSelectFolder(folder.id);
+            }
+          }}
+          className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
         >
           <div>
             {/* Eyebrow & Actions */}
@@ -50,22 +59,26 @@ export default function KanjiFoldersGridView({
               </span>
               <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenEdit(folder);
                   }}
-                  className="p-1 text-muted hover:text-fg text-xs rounded hover:bg-border/50"
+                  className="p-1 text-muted hover:text-fg text-xs rounded hover:bg-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
                   title="Edit"
+                  aria-label={`Edit folder ${folder.name}`}
                 >
                   ✏️
                 </button>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteFolder(folder.id);
                   }}
-                  className="p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10"
+                  className="p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
                   title="Delete"
+                  aria-label={`Delete folder ${folder.name}`}
                 >
                   ✕
                 </button>

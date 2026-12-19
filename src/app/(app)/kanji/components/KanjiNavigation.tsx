@@ -7,6 +7,7 @@ interface KanjiNavigationProps {
   viewMode: ViewMode;
   folders: Folder[];
   allKanjiCount: number;
+  loading?: boolean;
   search: string;
   kanjiFilter: FilterMode;
   selectedFolderFilter: string;
@@ -27,6 +28,7 @@ export default function KanjiNavigation({
   viewMode,
   folders,
   allKanjiCount,
+  loading = false,
   search,
   kanjiFilter,
   selectedFolderFilter,
@@ -67,7 +69,7 @@ export default function KanjiNavigation({
                     : "text-muted hover:text-fg"
                 }`}
               >
-                Lesson Folders ({folders.length})
+                Lesson Folders ({loading ? "…" : folders.length})
               </button>
               <button
                 onClick={() => onSetViewMode("all")}
@@ -77,7 +79,7 @@ export default function KanjiNavigation({
                     : "text-muted hover:text-fg"
                 }`}
               >
-                All My Kanji ({allKanjiCount})
+                All My Kanji ({loading ? "…" : allKanjiCount})
               </button>
               <button
                 onClick={() => onSetViewMode("coverage")}

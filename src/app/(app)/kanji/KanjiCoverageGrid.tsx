@@ -25,6 +25,7 @@ const LEGEND = [
 export default function KanjiCoverageGrid() {
   const [data, setData] = useState<CoverageResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,22 +42,63 @@ export default function KanjiCoverageGrid() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   if (failed) {
     return (
-      <div className="rounded-2xl border border-dashed border-border p-12 text-center">
+      <div
+        role="alert"
+        className="rounded-2xl border border-dashed border-border p-12 text-center space-y-3"
+      >
         <p className="text-sm font-semibold text-fg">Couldn&apos;t load your coverage</p>
-        <p className="mt-1 text-xs text-muted">Check your connection and try again.</p>
+        <p className="text-xs text-muted">Check your connection and try again.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false);
+            setData(null);
+            setAttempt((n) => n + 1);
+          }}
+          className="rounded-xl bg-indigo-ai px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-indigo-ai/90"
+        >
+          Retry
+        </button>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-indigo-ai" />
-        <p className="text-xs text-muted">Mapping your kanji…</p>
+      <div role="status" aria-live="polite">
+        <span className="sr-only">Loading your kanji coverage</span>
+        <div
+          aria-hidden="true"
+          className="animate-pulse space-y-4 motion-reduce:animate-none"
+        >
+          <div className="rounded-2xl border border-border/80 bg-card p-5">
+            <div className="h-5 w-40 rounded-full bg-border" />
+            <div className="mt-2 h-2.5 w-72 max-w-full rounded-full bg-border/60" />
+            <div className="mt-4 flex flex-wrap gap-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-3 w-16 rounded-full bg-border/50" />
+              ))}
+            </div>
+          </div>
+          {[0, 1].map((section) => (
+            <div key={section} className="rounded-2xl border border-border/80 bg-card p-4">
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-24 rounded-full bg-border" />
+                <div className="h-3 w-8 rounded-full bg-border/60" />
+              </div>
+              <div className="mt-2 h-1.5 w-full rounded-full bg-border/40" />
+              <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(26px,1fr))] gap-1">
+                {Array.from({ length: 40 }, (_, i) => (
+                  <span key={i} className="block aspect-square rounded-md bg-border/40" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

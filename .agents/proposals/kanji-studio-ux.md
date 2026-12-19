@@ -1,7 +1,7 @@
 # Proposal: Kanji Studio loading skeletons and UX polish
 
 Branch: `feat/kanji-studio-ux`
-Status: proposal — not implemented yet
+Status: implemented on `feat/kanji-studio-ux` (2026-12-19)
 Target page: `/study?tab=kanji` (rendered by `StudyClient` -> `KanjiClient`)
 
 ## Current state (from the code)
