@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Cards, Moon, Sun } from "@phosphor-icons/react";
 import {
   getWidgetConfig,
+  isSameWidgetNativePayload,
   setWidgetConfig,
+  toWidgetNativePayload,
   type WidgetConfig,
   type WidgetDeck,
+  type WidgetNativePayload,
   type WidgetTheme,
 } from "@/lib/widget-config";
 import { getLearningConfig } from "@/lib/learning-config";
@@ -27,20 +30,23 @@ const PREVIEW_SAMPLE: Record<WidgetDeck, { front: string; reading: string; meani
 export default function HomeWidgetCard() {
   const [config, setConfig] = useState<WidgetConfig>(() => getWidgetConfig());
   const [previewFlipped, setPreviewFlipped] = useState(false);
+  const lastPushedRef = useRef<WidgetNativePayload | null>(null);
 
   // The widget cannot read the web settings, so every push carries the learning
   // values it needs to queue and grade cards the same way Focus Guard does.
+  // Skip the native call when the payload is unchanged, so reopening this tab
+  // does not trigger an extra widget refetch.
   function pushToNative(next: WidgetConfig) {
     const learning = getLearningConfig();
+    const payload = toWidgetNativePayload(next, learning);
+    if (isSameWidgetNativePayload(lastPushedRef.current, payload)) return;
+    lastPushedRef.current = payload;
     import("@/plugins/app-blocker")
-      .then(({ AppBlocker }) =>
-        AppBlocker.setWidgetConfig?.({
-          ...next,
-          maxLearningPool: learning.maxLearningPool,
-          desiredRetention: learning.desiredRetention,
-        })
-      )
-      .catch(() => {});
+      .then(({ AppBlocker }) => AppBlocker.setWidgetConfig?.(payload))
+      .catch(() => {
+        // Let the next open try again after a failed bridge call.
+        lastPushedRef.current = null;
+      });
   }
 
   function update(patch: Partial<WidgetConfig>) {

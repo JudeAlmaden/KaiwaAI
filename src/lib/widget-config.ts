@@ -57,3 +57,41 @@ export function setWidgetConfig(config: WidgetConfig): WidgetConfig {
   }
   return config;
 }
+
+// The widget cannot read the web settings, so every push also carries the
+// learning values it uses to queue and grade cards like Focus Guard.
+export type WidgetNativePayload = WidgetConfig & {
+  maxLearningPool: number;
+  desiredRetention: number;
+};
+
+export function toWidgetNativePayload(
+  config: WidgetConfig,
+  learning: { maxLearningPool: number; desiredRetention: number }
+): WidgetNativePayload {
+  return {
+    deck: config.deck,
+    includeNew: config.includeNew,
+    theme: config.theme,
+    showReading: config.showReading,
+    maxLearningPool: learning.maxLearningPool,
+    desiredRetention: learning.desiredRetention,
+  };
+}
+
+// True when two native payloads carry the same values. Used to skip a native
+// call when opening Settings → Mobile changes nothing.
+export function isSameWidgetNativePayload(
+  previous: WidgetNativePayload | null | undefined,
+  next: WidgetNativePayload
+): boolean {
+  if (!previous) return false;
+  return (
+    previous.deck === next.deck &&
+    previous.includeNew === next.includeNew &&
+    previous.theme === next.theme &&
+    previous.showReading === next.showReading &&
+    previous.maxLearningPool === next.maxLearningPool &&
+    previous.desiredRetention === next.desiredRetention
+  );
+}

@@ -5,15 +5,21 @@ All notable changes to KaiwaAI are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Widget grades now queue and send in order** — each tap used to start its own request, so two quick grades could arrive out of order, and a failed request replaced the whole queue with a refetch. Grades now go into a saved pending list and one worker posts them one at a time. If a post fails, the card goes back to the front of the widget queue and stays due instead of being lost; the remaining grades wait for the next tap, reveal or refresh.
+- **Widget fetches no longer race the queue** — the fetch lock lived only in `refreshAll`, so the refresh button and the end-of-queue refill could run together with it and an older reply could overwrite a newer queue. Every fetch now goes through one lock, and a fetch never replaces the local queue while grades are still waiting to sync.
 - **Kanji font stutter in review** — Noto Sans JP is split into unicode-range slices and only the Latin slice is preloaded, so a new kanji glyph was fetched on demand and the next card popped in late. The review session and Focus Guard now render the glyphs of the next few cards off screen (`GlyphPreload`) so their font slices load while the current card is on screen.
+
+### Changed
+- **Widget loads the next cards early and uses shorter network timeouts** — the widget now refills the queue in the background when 3 cards or fewer remain instead of waiting until it is empty, so the last card does not sit on "Loading cards…". Widget requests use a 5 s connect and read timeout to stay inside the broadcast receiver's time budget.
+- **Less needless widget work** — widget network config is only pushed to native when a value changed, so reopening Settings → Mobile no longer triggers a refetch. Widgets repaint only when the queue actually changed, and the saved queue and preferences are read once per repaint instead of once per widget instance.
 
 ### Removed
 - **Show hint button on review cards** — the mnemonic is already on the card back, so the hint button and its regenerate action on the front are gone in both `/review` and Focus Guard.
 
 ### Technical
-- Modified: `src/app/(app)/review/ReviewCard.tsx`, `src/app/(app)/review/ReviewClient.tsx`, `src/app/(app)/review/components/ReviewSessionView.tsx`, `src/app/(app)/review/hooks/useReviewQueue.ts`, `src/app/app-lock/page.tsx`
-- New: `src/app/(app)/review/components/GlyphPreload.tsx`
-- Tests: `npm run lint` clean, `npm run typecheck` clean, `npm run test` 123 files / 1109 tests passing
+- Modified: `src/app/(app)/review/ReviewCard.tsx`, `src/app/(app)/review/ReviewClient.tsx`, `src/app/(app)/review/components/ReviewSessionView.tsx`, `src/app/(app)/review/hooks/useReviewQueue.ts`, `src/app/app-lock/page.tsx`, `android/app/src/main/java/com/kaiwaai/app/FlashcardWidgetProvider.kt`, `android/app/src/main/java/com/kaiwaai/app/NetworkUtils.kt`, `android/app/src/main/java/com/kaiwaai/app/AppBlockerPlugin.kt`, `src/app/(app)/settings/HomeWidgetCard.tsx`, `src/lib/widget-config.ts`
+- New: `src/app/(app)/review/components/GlyphPreload.tsx`, `android/app/src/main/java/com/kaiwaai/app/WidgetQueueLogic.kt`, `android/app/src/test/java/com/kaiwaai/app/WidgetQueueLogicTest.kt`, `src/lib/widget-config.test.ts`
+- Tests: `npm run lint` clean, `npm run typecheck` clean, `npm run test` 124 files / 1114 tests passing. Android unit test `WidgetQueueLogicTest` was not run — this machine has no JDK (`JAVA_HOME` points to a missing Android Studio JBR).
 
 ## [2.9.3] - 2026-12-12
 
