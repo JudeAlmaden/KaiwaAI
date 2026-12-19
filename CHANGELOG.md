@@ -2,6 +2,19 @@
 
 All notable changes to KaiwaAI are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Kanji font stutter in review** — Noto Sans JP is split into unicode-range slices and only the Latin slice is preloaded, so a new kanji glyph was fetched on demand and the next card popped in late. The review session and Focus Guard now render the glyphs of the next few cards off screen (`GlyphPreload`) so their font slices load while the current card is on screen.
+
+### Removed
+- **Show hint button on review cards** — the mnemonic is already on the card back, so the hint button and its regenerate action on the front are gone in both `/review` and Focus Guard.
+
+### Technical
+- Modified: `src/app/(app)/review/ReviewCard.tsx`, `src/app/(app)/review/ReviewClient.tsx`, `src/app/(app)/review/components/ReviewSessionView.tsx`, `src/app/(app)/review/hooks/useReviewQueue.ts`, `src/app/app-lock/page.tsx`
+- New: `src/app/(app)/review/components/GlyphPreload.tsx`
+- Tests: `npm run lint` clean, `npm run typecheck` clean, `npm run test` 123 files / 1109 tests passing
+
 ## [2.9.3] - 2026-12-12
 
 ### Changed
