@@ -27,11 +27,17 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         private const val KEY_QUEUE = "widget_card_queue"
         private const val KEY_REVEALED = "widget_card_revealed"
         private const val KEY_FETCH_FAILED = "widget_fetch_failed"
+        private const val KEY_PENDING_GRADES = "widget_pending_grades"
 
         // The widget always asks for a full session so a card is always on screen.
         private const val WIDGET_CARD_LIMIT = 20
 
+        // A broadcast receiver gets about 10 s of async work, so widget network
+        // calls keep a short timeout instead of the 15 s used elsewhere.
+        private const val WIDGET_TIMEOUT_MS = 5000
+
         private val fetchInFlight = AtomicBoolean(false)
+        private val syncInFlight = AtomicBoolean(false)
 
         /** Ask the widget to load a fresh queue in the background. */
         fun triggerRefresh(context: Context) {
@@ -43,15 +49,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
 
         /** Load a fresh queue now, then repaint every widget. */
         fun refreshAll(context: Context) {
-            if (!fetchInFlight.compareAndSet(false, true)) return
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    fetchCards(context)
-                } finally {
-                    fetchInFlight.set(false)
-                    updateAllWidgets(context)
-                }
-            }
+            requestFetch(context)
         }
 
         /**
@@ -62,11 +60,28 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, FlashcardWidgetProvider::class.java))
             if (ids.isEmpty()) return
+            val snapshot = readSnapshot(context)
             val provider = FlashcardWidgetProvider()
             for (id in ids) {
-                provider.renderWidget(context, manager, id)
+                provider.renderWidget(context, manager, id, snapshot)
             }
         }
+
+        private fun prefs(context: Context) =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        private fun readQueue(prefs: android.content.SharedPreferences): JSONArray {
+            val raw = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
+            return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        }
+
+        private fun readPendingGrades(prefs: android.content.SharedPreferences): JSONArray {
+            val raw = prefs.getString(KEY_PENDING_GRADES, "[]") ?: "[]"
+            return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        }
+
+        private fun hasPendingGrades(context: Context): Boolean =
+            readPendingGrades(prefs(context)).length() > 0
 
         private fun jsonArrayToList(array: JSONArray?): List<String> {
             if (array == null) return emptyList()
@@ -78,18 +93,49 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             return values
         }
 
-        private fun fetchCards(context: Context) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", null)
-            val sessionCookie = prefs.getString("session_cookie", null)
+        /** Marks the last fetch as failed. Returns true when the flag changed. */
+        private fun markFetchFailed(context: Context): Boolean {
+            val p = prefs(context)
+            if (p.getBoolean(KEY_FETCH_FAILED, false)) return false
+            p.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
+            return true
+        }
+
+        /**
+         * Single-flight fetch. Skipped while grades are still waiting to reach the
+         * server, so a late reply can never replace a newer local queue. Returns
+         * true when a fetch actually started.
+         */
+        private fun requestFetch(context: Context): Boolean {
+            if (!WidgetQueueLogic.canReplaceQueue(hasPendingGrades(context))) {
+                scheduleSync(context)
+                return false
+            }
+            if (!fetchInFlight.compareAndSet(false, true)) return false
+            CoroutineScope(Dispatchers.IO).launch {
+                var changed = false
+                try {
+                    changed = fetchCards(context)
+                } finally {
+                    fetchInFlight.set(false)
+                    if (changed) updateAllWidgets(context)
+                }
+            }
+            return true
+        }
+
+        /** Loads a fresh queue. Returns true when the saved state changed and a repaint is needed. */
+        private fun fetchCards(context: Context): Boolean {
+            val p = prefs(context)
+            val serverUrl = p.getString("server_url", null)
+            val sessionCookie = p.getString("session_cookie", null)
             if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
                 // No session yet: the app copies one over as soon as it opens.
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                return
+                return markFetchFailed(context)
             }
 
-            val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
-            val includeNew = prefs.getBoolean("widget_include_new", true)
+            val deck = p.getString("widget_deck", "mixed") ?: "mixed"
+            val includeNew = p.getBoolean("widget_include_new", true)
             // Same session shape as Focus Guard: due cards first, then the least
             // recently seen cards, so the widget rotates through the deck instead
             // of replaying the weakest cards forever. `fill=1` keeps the queue at
@@ -97,7 +143,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             // out when the user turned them off.
             val ratio = if (includeNew) 0.5 else 0.0
             val newPerSession = Math.ceil(WIDGET_CARD_LIMIT * ratio).toInt()
-            val maxLearningPool = prefs.getInt("widget_max_learning_pool", 20)
+            val maxLearningPool = p.getInt("widget_max_learning_pool", 20)
             val query = "studyMode=due&limit=$WIDGET_CARD_LIMIT&learningRatio=$ratio" +
                 "&fill=1&newPerSession=$newPerSession&maxLearningPool=$maxLearningPool"
 
@@ -107,7 +153,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 else -> "$serverUrl/api/review/mixed?$query"
             }
 
-            val response = NetworkUtils.get(endpoint, sessionCookie)
+            val response = NetworkUtils.get(endpoint, sessionCookie, WIDGET_TIMEOUT_MS)
             val cards = response?.let {
                 try {
                     JSONObject(it).optJSONArray("cards")
@@ -116,15 +162,15 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 }
             }
             if (cards == null) {
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                return
+                return markFetchFailed(context)
             }
 
-            prefs.edit()
+            p.edit()
                 .putString(KEY_QUEUE, cards.toString())
                 .putBoolean(KEY_REVEALED, false)
                 .putBoolean(KEY_FETCH_FAILED, false)
                 .apply()
+            return true
         }
 
         /**
@@ -133,33 +179,32 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
          * that still needs syncing, or null when the queue was already empty.
          */
         private fun dequeueCurrentCard(context: Context, grade: Int): JSONObject? {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
-            val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
+            val p = prefs(context)
+            val queue = readQueue(p)
             if (queue.length() == 0) return null
 
             val current = queue.getJSONObject(0)
-            val remaining = ArrayList<JSONObject>()
-            for (i in 1 until queue.length()) {
-                remaining.add(queue.getJSONObject(i))
-            }
             // Focus Guard puts a failed card back a couple of cards later instead
             // of dropping it, so the learner meets it again in the same session.
             // Do the same here, so a card you cannot recall can be retried from
             // the home screen without opening the app.
+            val remaining = ArrayList<JSONObject>(queue.length() - 1)
+            for (i in 1 until queue.length()) {
+                remaining.add(queue.getJSONObject(i))
+            }
             if (grade == 0) {
-                val bufferSize = Math.min(2, Math.max(0, queue.length() / 2 - 1))
-                val minIndex = Math.min(1 + bufferSize, remaining.size)
-                val span = remaining.size - minIndex + 1
-                val insertIndex =
-                    if (span > 0) minIndex + (Math.random() * span).toInt() else remaining.size
+                val insertIndex = WidgetQueueLogic.againInsertIndex(
+                    remainingSize = remaining.size,
+                    queueLength = queue.length(),
+                    random = Math.random()
+                )
                 remaining.add(insertIndex, current)
             }
             val nextQueue = JSONArray()
             for (card in remaining) {
                 nextQueue.put(card)
             }
-            prefs.edit()
+            p.edit()
                 .putString(KEY_QUEUE, nextQueue.toString())
                 .putBoolean(KEY_REVEALED, false)
                 .putBoolean(KEY_FETCH_FAILED, false)
@@ -167,19 +212,56 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             return current
         }
 
-        /**
-         * Send one grade to the server. Runs off the UI thread after the widget
-         * has already advanced. A failed post leaves the card due server-side,
-         * so a refetch brings it back instead of losing the grade.
-         */
-        private fun syncGrade(context: Context, card: JSONObject, grade: Int) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", null)
-            val sessionCookie = prefs.getString("session_cookie", null)
-            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) {
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                return
+        /** Adds one grade to the persisted, ordered pending list. */
+        private fun enqueueGrade(context: Context, card: JSONObject, grade: Int) {
+            val p = prefs(context)
+            val pending = readPendingGrades(p)
+            pending.put(
+                JSONObject()
+                    .put("card", card)
+                    .put("grade", grade)
+            )
+            p.edit().putString(KEY_PENDING_GRADES, pending.toString()).apply()
+        }
+
+        /** Drops the first pending grade from the saved list. */
+        private fun removeFirstPending(
+            p: android.content.SharedPreferences,
+            pending: JSONArray
+        ) {
+            val rest = JSONArray()
+            for (i in 1 until pending.length()) {
+                rest.put(pending.getJSONObject(i))
             }
+            p.edit().putString(KEY_PENDING_GRADES, rest.toString()).apply()
+        }
+
+        /** Puts a card whose grade failed back at the front of the local queue. */
+        private fun rollbackGrade(context: Context, card: JSONObject) {
+            val p = prefs(context)
+            val queue = readQueue(p)
+            val restored = JSONArray()
+            restored.put(card)
+            for (i in 0 until queue.length()) {
+                restored.put(queue.getJSONObject(i))
+            }
+            p.edit()
+                .putString(KEY_QUEUE, restored.toString())
+                .putBoolean(KEY_REVEALED, false)
+                .putBoolean(KEY_FETCH_FAILED, false)
+                .apply()
+            markFetchFailed(context)
+        }
+
+        /**
+         * Send one grade to the server. Runs off the UI thread, after the widget
+         * has already advanced. Returns true when the server accepted it.
+         */
+        private fun postGrade(context: Context, card: JSONObject, grade: Int): Boolean {
+            val p = prefs(context)
+            val serverUrl = p.getString("server_url", null)
+            val sessionCookie = p.getString("session_cookie", null)
+            if (serverUrl.isNullOrBlank() || sessionCookie.isNullOrBlank()) return false
 
             val isKanji = card.optString("type", "") == "kanji" || card.has("character")
             val endpoint = if (isKanji) "$serverUrl/api/kanji/review" else "$serverUrl/api/flashcards/review"
@@ -190,46 +272,98 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 // Match Focus Guard: a quick tap on the home screen must not
                 // count as a lapse, and intervals follow the learner's retention.
                 put("fromLock", true)
-                put("desiredRetention", prefs.getFloat("widget_desired_retention", 0.9f).toDouble())
+                put("desiredRetention", p.getFloat("widget_desired_retention", 0.9f).toDouble())
             }
-            val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie)
-            if (response == null) {
-                // The server did not take the grade: refetch so the card, still
-                // due server-side, returns to the front of the queue.
-                prefs.edit().putBoolean(KEY_FETCH_FAILED, true).apply()
-                fetchCards(context)
-                return
-            }
+            val response = NetworkUtils.post(endpoint, payload.toString(), sessionCookie, WIDGET_TIMEOUT_MS)
+            return response != null
+        }
 
-            // Top the queue back up when the session runs dry.
-            val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
-            val empty = try { JSONArray(queueStr).length() == 0 } catch (_: Exception) { true }
-            if (empty) {
-                fetchCards(context)
+        /**
+         * Starts the serial sync worker when it is not already running and there
+         * is something to send. One worker posts grades in order, so two quick
+         * taps can never overtake each other.
+         */
+        private fun scheduleSync(context: Context) {
+            if (!hasPendingGrades(context)) return
+            if (syncInFlight.get()) return
+            CoroutineScope(Dispatchers.IO).launch { runSyncWorker(context) }
+        }
+
+        private fun runSyncWorker(context: Context) {
+            if (!syncInFlight.compareAndSet(false, true)) return
+            var repaint = false
+            var failed = false
+            try {
+                while (true) {
+                    val p = prefs(context)
+                    val pending = readPendingGrades(p)
+                    if (pending.length() == 0) break
+                    val item = pending.getJSONObject(0)
+                    val card = item.getJSONObject("card")
+                    val grade = item.optInt("grade", 2)
+                    if (!postGrade(context, card, grade)) {
+                        // The server did not take the grade: put the card back at
+                        // the front locally and drop this grade, so it stays due
+                        // instead of being lost. Remaining grades wait for the
+                        // next trigger.
+                        rollbackGrade(context, card)
+                        removeFirstPending(p, pending)
+                        repaint = true
+                        failed = true
+                        break
+                    }
+                    removeFirstPending(p, pending)
+                }
+
+                // Top the queue back up when the session runs dry or is running low.
+                if (!hasPendingGrades(context)) {
+                    val remaining = readQueue(prefs(context)).length()
+                    if (WidgetQueueLogic.shouldPrefetch(
+                            queueSize = remaining,
+                            hasPendingGrades = false,
+                            fetchInFlight = fetchInFlight.get()
+                        )
+                    ) {
+                        requestFetch(context)
+                    }
+                }
+            } finally {
+                syncInFlight.set(false)
+                if (repaint) updateAllWidgets(context)
             }
+            // New grades may have arrived while the worker was finishing. Retry
+            // at once unless the last attempt failed, so a broken connection does
+            // not spin.
+            if (!failed && hasPendingGrades(context)) scheduleSync(context)
         }
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val snapshot = readSnapshot(context)
+        val provider = FlashcardWidgetProvider()
         for (appWidgetId in appWidgetIds) {
-            renderWidget(context, appWidgetManager, appWidgetId)
+            provider.renderWidget(context, appWidgetManager, appWidgetId, snapshot)
         }
         // Paint the saved queue first, then top it up in the background.
-        refreshAll(context)
+        scheduleSync(context)
+        requestFetch(context)
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        refreshAll(context)
+        scheduleSync(context)
+        requestFetch(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val p = prefs(context)
         when (intent.action) {
             ACTION_REVEAL -> {
-                prefs.edit().putBoolean(KEY_REVEALED, true).apply()
+                p.edit().putBoolean(KEY_REVEALED, true).apply()
                 updateAllWidgets(context)
+                // Any tap is a chance to retry grades that were waiting.
+                scheduleSync(context)
             }
             ACTION_GRADE -> {
                 val rating = intent.getIntExtra(EXTRA_RATING, 2)
@@ -238,12 +372,12 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 val graded = dequeueCurrentCard(context, rating)
                 updateAllWidgets(context)
                 if (graded == null) return
+                enqueueGrade(context, graded, rating)
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        syncGrade(context, graded, rating)
+                        runSyncWorker(context)
                     } finally {
-                        updateAllWidgets(context)
                         pending.finish()
                     }
                 }
@@ -252,9 +386,9 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        fetchCards(context)
+                        scheduleSync(context)
+                        requestFetch(context)
                     } finally {
-                        updateAllWidgets(context)
                         pending.finish()
                     }
                 }
@@ -262,15 +396,37 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun renderWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+    private class WidgetSnapshot(
+        val queue: JSONArray,
+        val revealed: Boolean,
+        val deck: String,
+        val theme: String,
+        val showReading: Boolean,
+        val fetchFailed: Boolean
+    )
+
+    private fun readSnapshot(context: Context): WidgetSnapshot {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val queueStr = prefs.getString(KEY_QUEUE, "[]") ?: "[]"
-        val queue = try { JSONArray(queueStr) } catch (_: Exception) { JSONArray() }
-        val revealed = prefs.getBoolean(KEY_REVEALED, false)
-        val deck = prefs.getString("widget_deck", "mixed") ?: "mixed"
-        val theme = prefs.getString("widget_theme", "light") ?: "light"
-        val showReading = prefs.getBoolean("widget_show_reading", true)
-        val isDark = theme == "dark"
+        return WidgetSnapshot(
+            queue = readQueue(prefs),
+            revealed = prefs.getBoolean(KEY_REVEALED, false),
+            deck = prefs.getString("widget_deck", "mixed") ?: "mixed",
+            theme = prefs.getString("widget_theme", "light") ?: "light",
+            showReading = prefs.getBoolean("widget_show_reading", true),
+            fetchFailed = prefs.getBoolean(KEY_FETCH_FAILED, false)
+        )
+    }
+
+    private fun renderWidget(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        snapshot: WidgetSnapshot
+    ) {
+        val queue = snapshot.queue
+        val revealed = snapshot.revealed
+        val deck = snapshot.deck
+        val isDark = snapshot.theme == "dark"
 
         val views = RemoteViews(context.packageName, R.layout.flashcard_widget)
         views.setInt(
@@ -304,8 +460,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
         )
 
         if (queue.length() == 0) {
-            val failed = prefs.getBoolean(KEY_FETCH_FAILED, false)
-            val emptyMsg = if (failed) "Tap ↻ to retry" else "Loading cards…"
+            val emptyMsg = if (snapshot.fetchFailed) "Tap ↻ to retry" else "Loading cards…"
             views.setTextViewText(R.id.widget_front_text, emptyMsg)
             views.setViewVisibility(R.id.widget_back_text, View.GONE)
             views.setViewVisibility(R.id.widget_reveal_btn, View.GONE)
@@ -315,7 +470,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_due_badge, View.VISIBLE)
             val card = queue.getJSONObject(0)
             val front = card.optString("front", card.optString("word", card.optString("character", "")))
-            val reading = if (showReading) card.optString("reading", "") else ""
+            val reading = if (snapshot.showReading) card.optString("reading", "") else ""
             val meaning = card.optString("meaning", card.optString("english", ""))
             val kanjiReadings = (
                 jsonArrayToList(card.optJSONArray("readingsOn")) +
@@ -342,7 +497,7 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_back_text, View.GONE)
                 views.setViewVisibility(R.id.widget_reveal_btn, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_grade_row, View.GONE)
-                                val revealIntent = broadcastIntent(context, ACTION_REVEAL, 105)
+                val revealIntent = broadcastIntent(context, ACTION_REVEAL, 105)
                 views.setOnClickPendingIntent(R.id.widget_reveal_btn, revealIntent)
                 // Tap the card itself too, like tapping a card in the app.
                 views.setOnClickPendingIntent(R.id.widget_front_text, revealIntent)

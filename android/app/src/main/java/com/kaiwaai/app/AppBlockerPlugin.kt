@@ -225,6 +225,16 @@ class AppBlockerPlugin : Plugin() {
         val maxLearningPool = call.getInt("maxLearningPool") ?: 20
         val desiredRetention = call.getDouble("desiredRetention") ?: 0.9
 
+        // Only ask the widget to refetch when a value it uses actually changed,
+        // so opening Settings → Mobile does not cost a full queue request.
+        val changed =
+            (prefs.getString("widget_deck", "mixed") ?: "mixed") != deck ||
+                prefs.getBoolean("widget_include_new", true) != includeNew ||
+                (prefs.getString("widget_theme", "light") ?: "light") != theme ||
+                prefs.getBoolean("widget_show_reading", true) != showReading ||
+                prefs.getInt("widget_max_learning_pool", 20) != maxLearningPool ||
+                prefs.getFloat("widget_desired_retention", 0.9f) != desiredRetention.toFloat()
+
         prefs.edit()
             .putString("widget_deck", deck)
             .putBoolean("widget_include_new", includeNew)
@@ -235,7 +245,9 @@ class AppBlockerPlugin : Plugin() {
             .remove("widget_empty_behavior")
             .apply()
 
-        FlashcardWidgetProvider.triggerRefresh(context)
+        if (changed) {
+            FlashcardWidgetProvider.triggerRefresh(context)
+        }
         call.resolve()
     }
 
