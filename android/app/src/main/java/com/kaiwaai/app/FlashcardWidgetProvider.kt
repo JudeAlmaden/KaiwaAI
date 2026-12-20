@@ -60,8 +60,8 @@ class FlashcardWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, FlashcardWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val snapshot = readSnapshot(context)
             val provider = FlashcardWidgetProvider()
+            val snapshot = provider.readSnapshot(context)
             for (id in ids) {
                 provider.renderWidget(context, manager, id, snapshot)
             }

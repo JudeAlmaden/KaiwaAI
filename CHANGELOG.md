@@ -4,6 +4,8 @@ All notable changes to KaiwaAI are documented in this file.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-20
+
 ### Added
 - **Dynamic Gemini model discovery & per-feature model routing** — AI Settings and the in-chat model switcher now fetch chat-capable `gemini-*` models from Google's `/v1beta/models` endpoint using the user's BYOK key (cached in `localStorage` for 12 hours with a Refresh button and offline fallback), showing tier (`Lite` / `Flash` / `Pro`), token limits (`inputTokenLimit` / `outputTokenLimit`), `Thinking` capability, and known quota hints. Users can set a **Default model** and optionally override the model per client AI feature (`Chat`, `Mnemonics & Breakdowns`, `Quests`, `Word Lookup`, `Summaries`, `Grammar Check`, and `Duel Distractors`), with tier filter pills (`All` / `Lite` / `Flash` / `Pro`) and per-feature `recommended` badges.
 - **Chat Recall (RAG) & Kai Per-Chat Self-Stories** — added `UserEmbedding` (`pgvector` 768-dim HNSW) and `POST /api/chat/recall` (vector similarity search with Postgres keyword fallback across memories, `self_story`, flashcards, corrections, and summaries) + `POST /api/chat/recall/index`. Added `KAI_BACKSTORY` and per-chat `self_story` generation (via normal replies and proactive openers), auto-saved silently per chat and viewable/editable in `MemoryModal` under **Kai's Story** (with inline editing for all memories).
