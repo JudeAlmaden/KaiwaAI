@@ -220,8 +220,8 @@ export default function ModelCard() {
           })}
         </div>
         <p className="mt-2 text-[11px] text-muted">
-          Background group chats and scheduled openers run on the server default
-          (gemini-2.5-flash).
+          Synced to your account — server-side group chats also use your Chat /
+          Default model (falling back to gemini-2.5-flash).
         </p>
       </div>
 

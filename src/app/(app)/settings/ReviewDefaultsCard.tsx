@@ -7,7 +7,12 @@ import {
   type LearningConfig,
 } from "@/lib/learning-config";
 import type { FuriganaMode, ReviewDirection } from "@/lib/review/types";
-import { getAutoSaveWords, setAutoSaveWords } from "@/lib/model-config";
+import {
+  getAutoSaveWords,
+  hydrateAiSettingsFromServer,
+  setAutoSaveWords,
+  syncAiSettingsToServer,
+} from "@/lib/model-config";
 import { blockerUpdatesForLearningDefaults } from "@/lib/review/blocker-sync";
 import { AppBlocker } from "@/plugins/app-blocker";
 import { Chip, Surface, Toggle } from "../ui";
@@ -52,6 +57,11 @@ export default function ReviewDefaultsCard() {
   // still works when the request fails.
   useEffect(() => {
     let cancelled = false;
+    void hydrateAiSettingsFromServer().then((synced) => {
+      if (!cancelled && synced && typeof synced.autoSaveWords === "boolean") {
+        setAutoSave(synced.autoSaveWords);
+      }
+    });
     fetch("/api/review/composition")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -83,6 +93,7 @@ export default function ReviewDefaultsCard() {
     const next = !autoSave;
     setAutoSaveWords(next);
     setAutoSave(next);
+    void syncAiSettingsToServer();
   }
 
   // The cap is per deck, so the line names the deck that is actually paused

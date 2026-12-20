@@ -1,5 +1,6 @@
 import "server-only";
 import { decodeKeys } from "./gemini-server";
+import { SERVER_DEFAULT_MODEL, resolveServerAiModel } from "./model-config";
 import { personaSystemPrompt } from "./personas";
 import { normalizeCorrection } from "./types";
 import type { CachedToken, Correction } from "./types";
@@ -13,8 +14,6 @@ import {
 // replies using the conversation OWNER's key, and — like Kai's 1:1 chat —
 // returns the rich learning payload (tokens for tap-to-translate, an English
 // gloss, and an optional grammar correction).
-
-const MODEL = "gemini-2.5-flash";
 
 export type ConvPersona = {
   memberId: string;
@@ -77,9 +76,12 @@ export async function generatePersonaReply(args: {
   transcript: string;
   level?: string;
   memories?: string[];
+  model?: string;
+  aiSettings?: string | null;
 }): Promise<PersonaReply | null> {
-  const { keys, persona, otherSpeakers, transcript, level, memories } = args;
+  const { keys, persona, otherSpeakers, transcript, level, memories, model: explicitModel, aiSettings } = args;
   if (keys.length === 0) throw new Error("No conversation key.");
+  const model = explicitModel ?? resolveServerAiModel(aiSettings, "chat", SERVER_DEFAULT_MODEL);
 
   const memoryBlock =
     memories && memories.length > 0
@@ -117,7 +119,7 @@ export async function generatePersonaReply(args: {
   let lastError: Error = new Error("Generation failed.");
   for (const key of keys) {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -153,4 +155,4 @@ export async function generatePersonaReply(args: {
   throw lastError;
 }
 
-export { MODEL as GROUP_MODEL, decodeKeys };
+export { SERVER_DEFAULT_MODEL as GROUP_MODEL, decodeKeys };

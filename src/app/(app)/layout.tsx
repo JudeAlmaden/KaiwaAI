@@ -4,6 +4,7 @@ import { dayKeyFor, previousDayKey } from "@/lib/day";
 import { currentStreak } from "@/lib/streak";
 import { Sidebar, BottomTabs, MobileTopBar } from "./AppNav";
 import OnboardingCheck from "@/components/OnboardingCheck";
+import AiSettingsHydrator from "@/components/AiSettingsHydrator";
 import OfflineBanner from "@/components/OfflineBanner";
 import AppUpdateBanner from "@/components/AppUpdateBanner";
 
@@ -31,6 +32,7 @@ export default async function AppLayout({
   return (
     <div className="flex h-dvh overflow-hidden">
       <OnboardingCheck />
+      <AiSettingsHydrator />
       <Sidebar
         email={user.email}
         name={user.name}

@@ -8,6 +8,7 @@ export type SyncedAiSettings = {
   maxOutputTokens?: number;
   autoFallback?: boolean;
   autoMemory?: boolean;
+  autoSaveWords?: boolean;
 };
 
 function parseStoredSettings(raw: string | null | undefined): SyncedAiSettings | null {
@@ -68,6 +69,9 @@ export async function PATCH(req: Request) {
   }
   if (typeof body.autoMemory === "boolean") {
     sanitized.autoMemory = body.autoMemory;
+  }
+  if (typeof body.autoSaveWords === "boolean") {
+    sanitized.autoSaveWords = body.autoSaveWords;
   }
 
   await prisma.user.update({

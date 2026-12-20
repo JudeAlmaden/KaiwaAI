@@ -12,6 +12,8 @@ vi.stubGlobal("window", {});
 import {
   MODELS,
   DEFAULT_MODEL,
+  DEFAULT_EMBEDDING_MODEL,
+  SERVER_DEFAULT_MODEL,
   DEFAULT_MAX_OUTPUT_TOKENS,
   OUTPUT_TOKEN_OPTIONS,
   MAX_FALLBACK_MODELS,
@@ -24,6 +26,12 @@ import {
   setEndpointModel,
   endpointFallbackOrder,
   parseGeminiModelsResponse,
+  parseGeminiEmbeddingModels,
+  resolveServerAiModel,
+  exportAiSettings,
+  applySyncedAiSettings,
+  getAutoSaveWords,
+  setAutoSaveWords,
   formatTokenCount,
   getAvailableModels,
   markModelRateLimited,
@@ -34,8 +42,6 @@ import {
   getAutoFallback,
   setAutoFallback,
   modelFallbackOrder,
-  utilityFallbackOrder,
-  UTILITY_DEFAULT_MODEL,
   getMnemonicModel,
   setMnemonicModel,
 } from "./model-config";
@@ -125,10 +131,11 @@ describe("model-config", () => {
     expect(order[2]).toBe("gemini-3.1-flash-lite");
   });
 
-  it("utilityFallbackOrder starts with UTILITY_DEFAULT_MODEL regardless of chat model", () => {
+  it("endpointFallbackOrder starts with the endpoint override or default model", () => {
     setModel("gemini-4-hydrogen");
-    const order = utilityFallbackOrder();
-    expect(order[0]).toBe(UTILITY_DEFAULT_MODEL);
+    setEndpointModel("lookup", "gemini-3.5-flash-lite");
+    const order = endpointFallbackOrder("lookup");
+    expect(order[0]).toBe("gemini-3.5-flash-lite");
     expect(order).toHaveLength(MODELS.length);
   });
 
@@ -229,5 +236,55 @@ describe("model-config", () => {
     markModelRateLimited("gemini-3-flash", "k1", 60_000);
     expect(isModelRateLimited("gemini-3-flash", "k1")).toBe(true);
     expect(isModelRateLimited("gemini-3-flash", "k2")).toBe(false);
+  });
+
+  it("parses embedding-capable models and puts DEFAULT_EMBEDDING_MODEL first", () => {
+    const embeddings = parseGeminiEmbeddingModels({
+      models: [
+        {
+          name: "models/text-embedding-004",
+          displayName: "Text Embedding 004",
+          supportedGenerationMethods: ["embedContent"],
+          inputTokenLimit: 2048,
+        },
+        {
+          name: "models/gemini-embedding-001",
+          displayName: "Gemini Embedding 001",
+          supportedGenerationMethods: ["embedContent"],
+          inputTokenLimit: 2048,
+        },
+        {
+          name: "models/gemini-3-flash",
+          displayName: "Gemini 3 Flash",
+          supportedGenerationMethods: ["generateContent"],
+        },
+      ],
+    });
+    expect(embeddings).toHaveLength(2);
+    expect(embeddings[0].id).toBe(DEFAULT_EMBEDDING_MODEL);
+    expect(embeddings[1].id).toBe("text-embedding-004");
+  });
+
+  it("resolves server AI model from User.aiSettings with fallback", () => {
+    expect(resolveServerAiModel(null, "chat")).toBe(SERVER_DEFAULT_MODEL);
+    expect(resolveServerAiModel("not-json", "chat")).toBe(SERVER_DEFAULT_MODEL);
+
+    const raw = JSON.stringify({
+      defaultModel: "gemini-3.5-flash-lite",
+      overrides: { chat: "gemini-4-hydrogen" },
+    });
+    expect(resolveServerAiModel(raw, "chat")).toBe("gemini-4-hydrogen");
+    expect(resolveServerAiModel(raw, "summary")).toBe("gemini-3.5-flash-lite");
+  });
+
+  it("exports and applies autoSaveWords in synced AI settings", () => {
+    setAutoSaveWords(true);
+    const exported = exportAiSettings();
+    expect(exported.autoSaveWords).toBe(true);
+
+    store.clear();
+    expect(getAutoSaveWords()).toBe(false);
+    applySyncedAiSettings(exported);
+    expect(getAutoSaveWords()).toBe(true);
   });
 });

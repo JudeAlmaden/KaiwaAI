@@ -149,7 +149,8 @@ const CURATED_META_MAP = new Map<string, GeminiModel>(
 );
 
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-export const UTILITY_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
+export const SERVER_DEFAULT_MODEL = "gemini-2.5-flash";
 export const MAX_FALLBACK_MODELS = 6;
 export const MODELS_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -304,6 +305,47 @@ export function parseGeminiModelsResponse(data: unknown): GeminiModel[] {
   return parsed.sort((a, b) => {
     const rankDiff = (a.fallbackRank ?? 3) - (b.fallbackRank ?? 3);
     if (rankDiff !== 0) return rankDiff;
+    return a.label.localeCompare(b.label);
+  });
+}
+
+export type GeminiEmbeddingModel = {
+  id: string;
+  label: string;
+  description: string;
+  inputTokenLimit?: number;
+};
+
+/** Parse Google `/v1beta/models` response for embedding-capable models (`embedContent`). */
+export function parseGeminiEmbeddingModels(data: unknown): GeminiEmbeddingModel[] {
+  const rawList = (data as { models?: RawGeminiModel[] } | null)?.models;
+  if (!Array.isArray(rawList)) return [];
+
+  const seen = new Set<string>();
+  const parsed: GeminiEmbeddingModel[] = [];
+
+  for (const raw of rawList) {
+    if (!raw?.name) continue;
+    const methods = raw.supportedGenerationMethods ?? [];
+    if (!methods.includes("embedContent")) continue;
+
+    const id = raw.name.replace(/^models\//, "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    parsed.push({
+      id,
+      label: formatModelLabel(id, raw.displayName),
+      description: (raw.description ?? "").trim() || "Gemini embedding model.",
+      ...(typeof raw.inputTokenLimit === "number"
+        ? { inputTokenLimit: raw.inputTokenLimit }
+        : {}),
+    });
+  }
+
+  return parsed.sort((a, b) => {
+    if (a.id === DEFAULT_EMBEDDING_MODEL) return -1;
+    if (b.id === DEFAULT_EMBEDDING_MODEL) return 1;
     return a.label.localeCompare(b.label);
   });
 }
@@ -508,12 +550,6 @@ export function endpointFallbackOrder(endpoint: AiEndpoint): string[] {
   return modelFallbackOrder(chosen);
 }
 
-/** Fallback order for background/utility calls (lookup, summary, grammar-check). */
-export function utilityFallbackOrder(endpoint?: AiEndpoint): string[] {
-  if (endpoint) return endpointFallbackOrder(endpoint);
-  return modelFallbackOrder(UTILITY_DEFAULT_MODEL);
-}
-
 export function getMaxOutputTokens(): number {
   if (typeof window === "undefined") return DEFAULT_MAX_OUTPUT_TOKENS;
   const stored = Number(localStorage.getItem(TOKENS_KEY));
@@ -556,7 +592,35 @@ export type SyncedAiSettings = {
   maxOutputTokens?: number;
   autoFallback?: boolean;
   autoMemory?: boolean;
+  autoSaveWords?: boolean;
 };
+
+/** Resolve which Gemini model a server-side caller should use given a User's stored `aiSettings` JSON. */
+export function resolveServerAiModel(
+  aiSettingsRaw: string | SyncedAiSettings | null | undefined,
+  endpoint: AiEndpoint = "chat",
+  fallback: string = SERVER_DEFAULT_MODEL
+): string {
+  if (!aiSettingsRaw) return fallback;
+  let parsed: SyncedAiSettings | null = null;
+  if (typeof aiSettingsRaw === "string") {
+    try {
+      const json = JSON.parse(aiSettingsRaw);
+      parsed = json && typeof json === "object" ? (json as SyncedAiSettings) : null;
+    } catch {
+      return fallback;
+    }
+  } else {
+    parsed = aiSettingsRaw;
+  }
+  if (!parsed) return fallback;
+  const override = parsed.overrides?.[endpoint];
+  if (typeof override === "string" && override.trim()) return override.trim();
+  if (typeof parsed.defaultModel === "string" && parsed.defaultModel.trim()) {
+    return parsed.defaultModel.trim();
+  }
+  return fallback;
+}
 
 export function exportAiSettings(): SyncedAiSettings {
   return {
@@ -565,6 +629,7 @@ export function exportAiSettings(): SyncedAiSettings {
     maxOutputTokens: getMaxOutputTokens(),
     autoFallback: getAutoFallback(),
     autoMemory: getAutoMemory(),
+    autoSaveWords: getAutoSaveWords(),
   };
 }
 
@@ -594,6 +659,9 @@ export function applySyncedAiSettings(s: SyncedAiSettings | null | undefined) {
   }
   if (typeof s.autoMemory === "boolean") {
     localStorage.setItem(AUTO_MEMORY_KEY, s.autoMemory ? "1" : "0");
+  }
+  if (typeof s.autoSaveWords === "boolean") {
+    localStorage.setItem(AUTOSAVE_KEY, s.autoSaveWords ? "1" : "0");
   }
 }
 

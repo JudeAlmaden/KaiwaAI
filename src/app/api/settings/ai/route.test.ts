@@ -56,6 +56,7 @@ describe("/api/settings/ai", () => {
         maxOutputTokens: 2048,
         autoFallback: true,
         autoMemory: false,
+        autoSaveWords: true,
       }),
     });
 
@@ -69,6 +70,7 @@ describe("/api/settings/ai", () => {
       maxOutputTokens: 2048,
       autoFallback: true,
       autoMemory: false,
+      autoSaveWords: true,
     });
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: "u1" },
