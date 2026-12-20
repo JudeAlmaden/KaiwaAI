@@ -10,6 +10,8 @@ import {
   type PromptContext,
 } from "@/lib/gemini";
 import { getAutoMemory } from "@/lib/model-config";
+import { keysForRequest } from "@/lib/api-keys";
+import { embedText } from "@/lib/embeddings";
 import {
   getProactiveChat,
   isKaiChatMuted,
@@ -510,18 +512,44 @@ export default function GroupChatClient({ groupId }: { groupId: string }) {
   );
 
   // Build a PromptContext for client-side persona generation, pulling the
-  // persona's own memory from the server (scoped per persona).
-  async function buildCtx(personaId: string): Promise<PromptContext> {
+  // persona's own memory from the server and recalling relevant past items.
+  async function buildCtx(personaId: string, queryText?: string): Promise<PromptContext> {
+    const contextPromise = fetch(
+      `/api/chat/context?personaId=${encodeURIComponent(personaId)}&chatId=${encodeURIComponent(groupId)}`
+    );
+
+    const recallPromise = (async () => {
+      if (!queryText?.trim()) return [];
+      try {
+        const key = keysForRequest()[0];
+        const queryEmbedding = key ? await embedText(queryText, key) : null;
+        const res = await fetch("/api/chat/recall", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: queryText,
+            personaId,
+            chatId: groupId,
+            ...(queryEmbedding ? { queryEmbedding } : {}),
+          }),
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!res.ok) return [];
+        const d = (await res.json()) as { items?: PromptContext["recalled"] };
+        return Array.isArray(d?.items) ? d.items : [];
+      } catch {
+        return [];
+      }
+    })();
+
     try {
-      const res = await fetch(
-        `/api/chat/context?personaId=${encodeURIComponent(personaId)}&chatId=${encodeURIComponent(groupId)}`
-      );
+      const [res, recalled] = await Promise.all([contextPromise, recallPromise]);
       if (res.ok) {
         const data = (await res.json()) as PromptContext & { mood?: string };
         if (isMood(data.mood)) setChatMood(data.mood);
         if (data.summary) currentSummaryRef.current = data.summary;
         if (data.summaryUpToId) summaryUpToIdRef.current = data.summaryUpToId;
-        return { ...data, mood: data.mood ?? chatMood };
+        return { ...data, mood: data.mood ?? chatMood, recalled };
       }
     } catch { }
     return {
@@ -661,7 +689,7 @@ export default function GroupChatClient({ groupId }: { groupId: string }) {
 
       try {
         setAiTyping(true);
-        const ctx = await buildCtx(persona!.id);
+        const ctx = await buildCtx(persona!.id, content);
         // Only send last 20 messages for context (not the entire conversation)
         const isMultiParty = group?.kind === "group" || group?.kind === "dm";
         const history = messages.slice(-20).map((m) => ({
@@ -734,33 +762,102 @@ export default function GroupChatClient({ groupId }: { groupId: string }) {
             void maybeSummarizeOlderMessages(next);
             return next;
           });
-          // Surface durable facts the AI noticed. A group keeps its own memory
-          // bucket; a 1:1 persona chat uses that persona's global memory.
+          // Surface durable facts the AI noticed. Kai's own self_story items
+          // are saved silently per-chat; user facts follow getAutoMemory().
           const sugg = kai.memorySuggestions ?? [];
           if (sugg.length > 0) {
-            if (getAutoMemory()) {
-              const scope =
-                group?.kind === "group" || group?.kind === "dm"
-                  ? { chatId: groupId }
-                  : { personaId: persona!.id };
-              for (const s of sugg) {
-                const payload =
-                  typeof s === "string"
-                    ? { content: s, ...scope, category: "fact" }
-                    : {
-                      content: s.content,
-                      ...scope,
-                      category: s.category,
-                      importance: s.importance,
-                    };
-                await fetch("/api/memory", {
+            const selfStories = sugg.filter(
+              (s) => typeof s !== "string" && s.category === "self_story"
+            );
+            const userFacts = sugg.filter(
+              (s) => typeof s === "string" || s.category !== "self_story"
+            );
+
+            const byokKey = keysForRequest()[0];
+            const indexSaved = (
+              sourceType: "memory" | "self_story",
+              sourceId: string,
+              text: string,
+              chatScopeId: string | null,
+              personaScopeId: string | null
+            ) => {
+              if (!byokKey || !sourceId || !text) return;
+              void embedText(text, byokKey).then((vec) => {
+                if (!vec) return;
+                return fetch("/api/chat/recall/index", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(payload),
-                }).catch(() => { });
-              }
+                  body: JSON.stringify({
+                    sourceType,
+                    sourceId,
+                    content: text,
+                    embedding: vec,
+                    chatId: chatScopeId,
+                    personaId: personaScopeId,
+                  }),
+                });
+              }).catch(() => {});
+            };
+
+            for (const s of selfStories) {
+              if (typeof s === "string") continue;
+              void fetch("/api/memory", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  content: s.content,
+                  chatId: groupId,
+                  category: "self_story",
+                  importance: s.importance,
+                }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((resData) => {
+                  if (resData?.memory?.id) {
+                    indexSaved("self_story", resData.memory.id, s.content, groupId, null);
+                  }
+                })
+                .catch(() => {});
             }
-            setMemSuggestions(sugg);
+
+            if (userFacts.length > 0) {
+              if (getAutoMemory()) {
+                const scope =
+                  group?.kind === "group" || group?.kind === "dm"
+                    ? { chatId: groupId }
+                    : { personaId: persona!.id };
+                for (const s of userFacts) {
+                  const payload =
+                    typeof s === "string"
+                      ? { content: s, ...scope, category: "fact" }
+                      : {
+                          content: s.content,
+                          ...scope,
+                          category: s.category,
+                          importance: s.importance,
+                        };
+                  await fetch("/api/memory", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                  })
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((resData) => {
+                      if (resData?.memory?.id) {
+                        indexSaved(
+                          "memory",
+                          resData.memory.id,
+                          payload.content,
+                          "chatId" in scope ? (scope.chatId ?? null) : null,
+                          "personaId" in scope ? (scope.personaId ?? null) : null
+                        );
+                      }
+                    })
+                    .catch(() => {});
+                }
+              }
+              setMemSuggestions(userFacts);
+            }
           }
           if (typeof d.mood === "string" && isMood(d.mood)) setChatMood(d.mood);
           // Kai answered once; maybe a spontaneous follow-up, then re-arm idle.

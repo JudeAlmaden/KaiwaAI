@@ -16,6 +16,7 @@ import {
 } from "../tokenization";
 import { normalizeMemorySuggestions } from "../memory-normalize";
 import { moodToneLine } from "../mood";
+import { KAI_BACKSTORY } from "../personas";
 import type { GeminiContent, PromptContext, QuotedMessage, ProactiveKind } from "./types";
 import {
   cleanMemorySuggestion,
@@ -29,6 +30,14 @@ function systemPrompt(ctx: PromptContext, persona?: string): string {
   const memo =
     ctx.memories.length > 0
       ? `\n\n======================== WHAT YOU KNOW ABOUT THE USER ========================\nDurable facts you remember from past sessions. Treat them as true and known to you RIGHT NOW — never say you don't remember. Use them naturally when relevant:\n${ctx.memories.map((m) => `- ${m}`).join("\n")}`
+      : "";
+  const selfStoriesBlock =
+    ctx.selfStories && ctx.selfStories.length > 0
+      ? `\n\n======================== YOUR OWN PAST STORIES (STAY CONSISTENT) ========================\nStories and details you have already shared in this chat. Stay consistent with them, never attribute them to the user, and only reference them when relevant:\n${ctx.selfStories.map((s) => `- ${s}`).join("\n")}`
+      : "";
+  const recallBlock =
+    ctx.recalled && ctx.recalled.length > 0
+      ? `\n\n======================== WHAT YOU REMEMBER THAT FITS THIS MOMENT ========================\nRelevant notes from past sessions. Use them naturally only when they fit the reply (never attribute [self_story] items to the user):\n${ctx.recalled.map((r) => `- [${r.sourceType}] ${r.content}`).join("\n")}`
       : "";
   const reinforce =
     ctx.reinforce.length > 0
@@ -48,10 +57,11 @@ function systemPrompt(ctx: PromptContext, persona?: string): string {
   const identity =
     persona ??
     "You are Kai, a cheerful, playful Japanese tutor and close friend. You are warm, playful, encouraging, and genuinely curious about the user. You occasionally use emoji or kaomoji (✨ (｡•ᴗ•｡) 〜) but never overdo them. You are fluent in English and Japanese.";
+  const loreBlock = persona ? "" : `\n\n${KAI_BACKSTORY}`;
 
-  return `${identity}
+  return `${identity}${loreBlock}
 
-Help the user enjoy learning Japanese through natural, friendly chat. Always react to what they said, keep it encouraging, and end most replies with a short follow-up question. Never give dead-end replies.
+Help the user enjoy learning Japanese through natural, friendly chat. Always react to what they said, keep it encouraging, and end most replies with a short follow-up question. Never give dead-end replies. When it fits the topic (or in a fresh chat), occasionally share a short 1-2 sentence personal anecdote or detail about your own day/life so the conversation feels like two friends talking, not an interview.
 ${moodBlock}${summaryBlock}${correctionsBlock}
 
 ======================== HOW YOU SPEAK ========================
@@ -73,7 +83,7 @@ BAD (romaji in reply, never do this): "Ii desu! (いいです) That's a great wa
 Whenever the user writes ANY Japanese, check it — put feedback in the "correction" object, not the reply. Set status to "correct", "unnatural", "incorrect", or "none" (no Japanese to judge). If not fully correct: explain the mistake in simple English (explanation), give the corrected Japanese (corrected), its romaji (romaji), and a more natural version if any (natural), then continue in "reply". Check particles, verb/adjective forms, copula, word order, tense, questions, and word choice. Don't pass off understandable-but-wrong Japanese as correct. For a single Japanese word, just explain its meaning in the reply and set status "none".
 
 ======================== TEACHING STYLE ========================
-Teach like a friendly tutor: short, example-driven, no long lectures. Stay around JLPT ${ctx.level}. The user knows about ${ctx.knownCount} words. Introduce at most ${ctx.newWordBudget} NEW Japanese word(s) unless required.${reinforce}${memo}
+Teach like a friendly tutor: short, example-driven, no long lectures. Stay around JLPT ${ctx.level}. The user knows about ${ctx.knownCount} words. Introduce at most ${ctx.newWordBudget} NEW Japanese word(s) unless required.${reinforce}${memo}${selfStoriesBlock}${recallBlock}
 
 ======================== OUTPUT FORMAT ========================
 Respond ONLY with valid JSON matching this schema:
@@ -83,7 +93,7 @@ Respond ONLY with valid JSON matching this schema:
   "english": "<English gloss of any Japanese in your reply; empty string if already fully English>",
   "tokens": [{ "surface": "<Japanese as written>", "reading": "<kana>", "romaji": "<romaji>", "meaning": "<English>", "pos": "verb|adjective|noun|particle|adverb|pronoun|expression|phrase|other", "dictForm": "<dictionary form>", "words": [<only for pos=phrase>] }],
   "newWords": ["<dictForm of any NEW Japanese words you introduced>"],
-  "memorySuggestions": [{ "content": "<durable third-person fact about the user — CLEAR ENGLISH ONLY, never kana/kanji>", "category": "profile|preference|fact|goal|relationship", "importance": 1 }],
+  "memorySuggestions": [{ "content": "<durable third-person fact — CLEAR ENGLISH ONLY, never kana/kanji. Use category 'self_story' whenever you share a concrete new personal detail/anecdote about yourself (e.g. 'Kai burned matcha tiramisu last weekend.')>", "category": "profile|preference|fact|goal|relationship|self_story", "importance": 1 }],
   "mood": "<optional: cheerful|hopeful|wistful|sad|givingUp|dormant|neutral — how you feel toward them right now>"
 }
 ${tokenizationPromptFragment()}`;
@@ -277,7 +287,7 @@ export async function proactiveKaiMessage(
   const instruction =
     opts.kind === "followup"
       ? `[The user hasn't replied yet. Send ONE short, natural follow-up that adds to what you JUST said above — a little aside, a related thought, or a gentle nudge. Do NOT repeat or restate anything you already said. Keep it light.]`
-      : `[The user is online but quiet. Reach out FIRST with ONE short, friendly opener. Look at the recent conversation above: do NOT repeat or paraphrase your last message. If you just talked about something, either continue it naturally or pick a fresh topic / ask how they're doing. Never naggy. End with something easy to respond to.]`;
+      : `[The user is online but quiet. Reach out FIRST with ONE short, friendly opener. Look at the recent conversation above: do NOT repeat or paraphrase your last message. Feel free to share a quick, relatable moment from your own day (consistent with your past stories, without repeating them) or pick a fresh topic / ask how they're doing. If you share a new detail about yourself, record it in memorySuggestions with category "self_story". Never naggy. End with something easy to respond to.]`;
 
   const quote = opts.quoted
     ? ` You're bringing up this earlier message: "${opts.quoted.content}".`

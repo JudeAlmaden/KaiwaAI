@@ -12,6 +12,7 @@ const CATEGORIES: MemoryCategory[] = [
   "fact",
   "goal",
   "relationship",
+  "self_story",
 ];
 
 function asCategory(v: unknown): MemoryCategory {

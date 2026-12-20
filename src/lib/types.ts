@@ -20,7 +20,8 @@ export type MemoryCategory =
   | "preference"
   | "fact"
   | "goal"
-  | "relationship";
+  | "relationship"
+  | "self_story";
 
 export type MemorySuggestion = {
   content: string;

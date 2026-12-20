@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth-helpers";
-
-const CATEGORIES = ["profile", "preference", "fact", "goal", "relationship"];
+import { MEMORY_CATEGORIES } from "@/lib/memory-upsert";
+import {
+  deleteUserEmbedding,
+  indexTextWithStoredKey,
+} from "@/lib/embeddings.server";
 
 export async function PATCH(
   req: Request,
@@ -26,7 +29,7 @@ export async function PATCH(
   if (typeof body.content === "string" && body.content.trim()) {
     data.content = body.content.trim();
   }
-  if (body.category && CATEGORIES.includes(body.category)) {
+  if (body.category && (MEMORY_CATEGORIES as readonly string[]).includes(body.category)) {
     data.category = body.category;
   }
   if (typeof body.importance === "number") {
@@ -34,6 +37,18 @@ export async function PATCH(
   }
 
   const memory = await prisma.memory.update({ where: { id }, data });
+  if (user.geminiKeyEnc) {
+    const sourceType = memory.category === "self_story" ? "self_story" : "memory";
+    void indexTextWithStoredKey({
+      userId: user.id,
+      geminiKeyEnc: user.geminiKeyEnc,
+      sourceType,
+      sourceId: memory.id,
+      content: memory.content,
+      personaId: memory.personaId,
+      chatId: memory.chatId,
+    }).catch(() => {});
+  }
   return NextResponse.json({ memory });
 }
 
@@ -49,5 +64,10 @@ export async function DELETE(
   if (!owned) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   await prisma.memory.delete({ where: { id } });
+  void deleteUserEmbedding(
+    user.id,
+    owned.category === "self_story" ? "self_story" : "memory",
+    id
+  ).catch(() => {});
   return NextResponse.json({ ok: true });
 }

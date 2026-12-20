@@ -7,6 +7,7 @@ export const MEMORY_CATEGORIES = [
   "fact",
   "goal",
   "relationship",
+  "self_story",
 ] as const;
 
 const NEAR_DUP_THRESHOLD = 0.75;

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { resolvePersonaId } from "@/lib/personas-server";
 import { MEMORY_CATEGORIES, upsertMemory } from "@/lib/memory-upsert";
+import { indexTextWithStoredKey } from "@/lib/embeddings.server";
 
 // GET: memories for a persona (default Kai) or for one conversation.
 // `?chatId=` returns the caller's notes for that group/DM, which is a different
@@ -80,6 +81,16 @@ export async function POST(req: Request) {
       importance,
       supersedesId: body.supersedesId,
     });
+    if (user.geminiKeyEnc && result.memory?.id) {
+      void indexTextWithStoredKey({
+        userId: user.id,
+        geminiKeyEnc: user.geminiKeyEnc,
+        sourceType: category === "self_story" ? "self_story" : "memory",
+        sourceId: result.memory.id,
+        content: result.memory.content,
+        chatId,
+      }).catch(() => {});
+    }
     return NextResponse.json(result);
   }
 

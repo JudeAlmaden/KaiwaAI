@@ -18,8 +18,15 @@ export async function GET(req: Request) {
 
   const now = new Date();
 
-  const [reinforceCards, knownCount, memories, chatRow, lastUserMsg, recentCorrectionsRows] =
-    await Promise.all([
+  const [
+    reinforceCards,
+    knownCount,
+    memories,
+    selfStories,
+    chatRow,
+    lastUserMsg,
+    recentCorrectionsRows,
+  ] = await Promise.all([
       prisma.userFlashcard.findMany({
         where: {
           userId: user.id,
@@ -37,6 +44,7 @@ export async function GET(req: Request) {
         where: {
           userId: user.id,
           supersededById: null,
+          category: { not: "self_story" },
           // A conversation sees its own notes plus the persona's global memory.
           // Without a chat, only the global persona bucket is eligible.
           ...(chatId
@@ -49,6 +57,21 @@ export async function GET(req: Request) {
           { updatedAt: "desc" },
         ],
         take: 12,
+        select: { id: true, content: true },
+      }),
+      prisma.memory.findMany({
+        where: {
+          userId: user.id,
+          supersededById: null,
+          category: "self_story",
+          ...(chatId ? { chatId } : { personaId, chatId: null }),
+        },
+        orderBy: [
+          { importance: "desc" },
+          { lastUsedAt: "desc" },
+          { updatedAt: "desc" },
+        ],
+        take: 6,
         select: { id: true, content: true },
       }),
       chatId
@@ -86,12 +109,12 @@ export async function GET(req: Request) {
         : Promise.resolve([]),
     ]);
 
-  // Touch lastUsedAt for injected memories (fire-and-forget).
-  if (memories.length > 0) {
-    const ids = memories.map((m) => m.id);
+  // Touch lastUsedAt for injected memories and self-stories (fire-and-forget).
+  const touchedIds = [...memories, ...selfStories].map((m) => m.id);
+  if (touchedIds.length > 0) {
     void prisma.memory
       .updateMany({
-        where: { id: { in: ids } },
+        where: { id: { in: touchedIds } },
         data: { lastUsedAt: now },
       })
       .catch(() => {});
@@ -132,6 +155,7 @@ export async function GET(req: Request) {
     knownCount,
     reinforce: reinforceCards.map((c) => c.phrase?.text || c.word?.dictionary || ""),
     memories: memories.map((m) => m.content),
+    selfStories: selfStories.map((s) => s.content),
     recentTurns: [],
     mood: mood ?? "neutral",
     moodScore: chatRow?.moodScore ?? 0,
