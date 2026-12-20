@@ -3,7 +3,7 @@
 // localStorage for 24h to avoid regenerating on every render.
 
 import { keysForRequest, hasAnyKey } from "./api-keys";
-import { getModel } from "./model-config";
+import { endpointFallbackOrder } from "./model-config";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -306,57 +306,63 @@ export async function generateQuest(
   }
 
   const keys = keysForRequest();
-  const model = getModel();
+  const models = endpointFallbackOrder("quests");
   const prompt = buildPrompt(theme, ctx, customPrompt);
 
   let lastError: Error = new Error("Quest generation failed.");
 
-  for (const key of keys) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: QUEST_SCHEMA,
-            temperature: 0.9, // creative variance
-            maxOutputTokens: 1024,
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
+  for (const model of models) {
+    for (const key of keys) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: QUEST_SCHEMA,
+              temperature: 0.9, // creative variance
+              maxOutputTokens: 1024,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error("Empty response from Gemini.");
+
+        const raw = JSON.parse(text) as Omit<GeneratedQuest, "id" | "theme" | "level" | "generatedAt">;
+
+        const quest: GeneratedQuest = {
+          ...raw,
+          id: crypto.randomUUID(),
+          theme,
+          level: ctx.level,
+          generatedAt: Date.now(),
+        };
+
+        writeCache(quest);
+        // Record title in rolling blocklist for surprise theme
+        if (theme === "surprise") recordSurpriseTitle(quest.title);
+        return quest;
       }
-    );
 
-    if (res.ok) {
-      const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Empty response from Gemini.");
-
-      const raw = JSON.parse(text) as Omit<GeneratedQuest, "id" | "theme" | "level" | "generatedAt">;
-
-      const quest: GeneratedQuest = {
-        ...raw,
-        id: crypto.randomUUID(),
-        theme,
-        level: ctx.level,
-        generatedAt: Date.now(),
-      };
-
-      writeCache(quest);
-      // Record title in rolling blocklist for surprise theme
-      if (theme === "surprise") recordSurpriseTitle(quest.title);
-      return quest;
+      if (res.status === 429) {
+        lastError = new Error("RATE_LIMIT");
+        continue;
+      }
+      if (res.status === 403) throw new Error("BAD_API_KEY");
+      if (res.status === 400 || res.status === 404 || res.status === 500 || res.status === 503) {
+        lastError = new Error(`Gemini error ${res.status}`);
+        break;
+      }
+      lastError = new Error(`Gemini error ${res.status}`);
     }
-
-    if (res.status === 429) {
-      lastError = new Error("RATE_LIMIT");
-      continue;
-    }
-    if (res.status === 400 || res.status === 403) throw new Error("BAD_API_KEY");
-    lastError = new Error(`Gemini error ${res.status}`);
   }
 
   throw lastError;

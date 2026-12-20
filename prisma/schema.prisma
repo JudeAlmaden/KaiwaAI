@@ -25,6 +25,9 @@ model User {
   // server-side features (scheduled messages, background summaries). Null = the
   // key stays client-side only (default BYOK behavior).
   geminiKeyEnc       String?
+  // Synced AI model preferences (JSON: defaultModel, overrides, maxOutputTokens,
+  // autoFallback, autoMemory). Null = use client defaults.
+  aiSettings         String?
   // learning prefs
   maxNewWords        Int       @default(1)
   level              String    @default("N5")

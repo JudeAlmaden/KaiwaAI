@@ -1,5 +1,5 @@
 import { hasAnyKey, keysForRequest } from "../api-keys";
-import { getAutoFallback, UTILITY_DEFAULT_MODEL, utilityFallbackOrder } from "../model-config";
+import { endpointFallbackOrder } from "../model-config";
 
 export type DuelDistractor = {
   ja: string;
@@ -39,7 +39,7 @@ export async function generateDuelDistractors(input: {
   if (!hasAnyKey()) return null;
 
   const keys = keysForRequest();
-  const models = getAutoFallback() ? utilityFallbackOrder() : [UTILITY_DEFAULT_MODEL];
+  const models = endpointFallbackOrder("duel");
 
   const hintContext = [
     input.hint?.trim() ? `Hint: "${input.hint.trim()}"` : "",

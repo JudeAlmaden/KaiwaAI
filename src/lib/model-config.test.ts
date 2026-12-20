@@ -14,8 +14,21 @@ import {
   DEFAULT_MODEL,
   DEFAULT_MAX_OUTPUT_TOKENS,
   OUTPUT_TOKEN_OPTIONS,
+  MAX_FALLBACK_MODELS,
   getModel,
   setModel,
+  getDefaultModel,
+  setDefaultModel,
+  getEndpointModel,
+  getEndpointOverride,
+  setEndpointModel,
+  endpointFallbackOrder,
+  parseGeminiModelsResponse,
+  formatTokenCount,
+  getAvailableModels,
+  markModelRateLimited,
+  isModelRateLimited,
+  clearRateLimitCooldowns,
   getMaxOutputTokens,
   setMaxOutputTokens,
   getAutoFallback,
@@ -28,7 +41,10 @@ import {
 } from "./model-config";
 
 describe("model-config", () => {
-  beforeEach(() => store.clear());
+  beforeEach(() => {
+    store.clear();
+    clearRateLimitCooldowns();
+  });
 
   it("the default model is one of the registered models", () => {
     expect(MODELS.some((m) => m.id === DEFAULT_MODEL)).toBe(true);
@@ -114,5 +130,104 @@ describe("model-config", () => {
     const order = utilityFallbackOrder();
     expect(order[0]).toBe(UTILITY_DEFAULT_MODEL);
     expect(order).toHaveLength(MODELS.length);
+  });
+
+  it("parses and filters Google /v1beta/models responses", () => {
+    const parsed = parseGeminiModelsResponse({
+      models: [
+        {
+          name: "models/gemini-3.1-flash-lite",
+          displayName: "Gemini 3.1 Flash-Lite",
+          supportedGenerationMethods: ["generateContent"],
+        },
+        {
+          name: "models/gemini-3.1-flash-lite-preview",
+          displayName: "Gemini 3.1 Flash-Lite Preview",
+          supportedGenerationMethods: ["generateContent"],
+        },
+        {
+          name: "models/gemini-4.5-pro-preview",
+          displayName: "Gemini 4.5 Pro Preview",
+          description: "Next-gen reasoning model",
+          supportedGenerationMethods: ["generateContent", "countTokens"],
+          inputTokenLimit: 1048576,
+          outputTokenLimit: 65536,
+          thinking: true,
+        },
+        {
+          name: "models/text-embedding-004",
+          displayName: "Embedding",
+          supportedGenerationMethods: ["embedContent"],
+        },
+        {
+          name: "models/gemini-2.5-flash-tts",
+          displayName: "TTS",
+          supportedGenerationMethods: ["generateContent"],
+        },
+        {
+          name: "models/gemini-2.0-flash",
+          displayName: "Legacy 2.0",
+          supportedGenerationMethods: ["generateContent"],
+        },
+        {
+          name: "models/gemini-2.5-flash-001",
+          displayName: "Pinned Snapshot",
+          supportedGenerationMethods: ["generateContent"],
+        },
+      ],
+    });
+
+    const ids = parsed.map((m) => m.id);
+    expect(ids).toContain("gemini-3.1-flash-lite");
+    expect(ids).toContain("gemini-3.1-flash-lite-preview");
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("gemini-4.5-pro-preview");
+    expect(ids).not.toContain("text-embedding-004");
+    expect(ids).not.toContain("gemini-2.5-flash-tts");
+    expect(ids).not.toContain("gemini-2.0-flash");
+    expect(ids).not.toContain("gemini-2.5-flash-001");
+
+    const pro = parsed.find((m) => m.id === "gemini-4.5-pro-preview")!;
+    expect(pro.tier).toBe("pro");
+    expect(pro.preview).toBe(true);
+    expect(pro.inputTokenLimit).toBe(1048576);
+    expect(pro.outputTokenLimit).toBe(65536);
+    expect(pro.thinking).toBe(true);
+    expect(formatTokenCount(pro.inputTokenLimit)).toBe("1M");
+    expect(formatTokenCount(pro.outputTokenLimit)).toBe("66K");
+  });
+
+  it("supports per-endpoint overrides and falls back to default model", () => {
+    setDefaultModel("gemini-3-flash");
+    expect(getDefaultModel()).toBe("gemini-3-flash");
+    expect(getEndpointModel("chat")).toBe("gemini-3-flash");
+    expect(getEndpointOverride("chat")).toBeNull();
+
+    setEndpointModel("chat", "gemini-4-hydrogen");
+    expect(getEndpointModel("chat")).toBe("gemini-4-hydrogen");
+    expect(getEndpointModel("lookup")).toBe("gemini-3-flash");
+
+    setEndpointModel("chat", null);
+    expect(getEndpointModel("chat")).toBe("gemini-3-flash");
+  });
+
+  it("caps fallback order at MAX_FALLBACK_MODELS even with many cached models", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      id: `gemini-9.${i}-flash`,
+      label: `Gemini 9.${i}`,
+      blurb: "Test",
+      tier: "balanced" as const,
+      fallbackRank: i,
+    }));
+    store.set("kaiwa_available_models_v4", JSON.stringify({ models: many, updatedAt: Date.now() }));
+    expect(getAvailableModels()).toHaveLength(12);
+    expect(endpointFallbackOrder("chat")).toHaveLength(MAX_FALLBACK_MODELS);
+  });
+
+  it("tracks in-memory rate-limit cooldowns", () => {
+    expect(isModelRateLimited("gemini-3-flash", "k1")).toBe(false);
+    markModelRateLimited("gemini-3-flash", "k1", 60_000);
+    expect(isModelRateLimited("gemini-3-flash", "k1")).toBe(true);
+    expect(isModelRateLimited("gemini-3-flash", "k2")).toBe(false);
   });
 });

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import ApiKeyCard from "./ApiKeyCard";
-import ServerKeyCard from "./ServerKeyCard";
 import ModelCard from "./ModelCard";
 import ProactiveChatCard from "./ProactiveChatCard";
 import FsrsSettingsCard from "./FsrsSettingsCard";
@@ -56,7 +55,6 @@ export default function SettingsClient({ email }: { email: string }) {
       {tab === "ai" && (
         <div className="flex flex-col gap-5">
           <ApiKeyCard />
-          <ServerKeyCard />
           <ModelCard />
           <ProactiveChatCard />
         </div>

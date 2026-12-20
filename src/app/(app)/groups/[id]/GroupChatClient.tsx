@@ -777,7 +777,7 @@ export default function GroupChatClient({ groupId }: { groupId: string }) {
         } else if (msg === "BAD_API_KEY")
           setError("That Gemini key was rejected. Check it in Settings.");
         else if (msg === "RATE_LIMIT")
-          setError("Gemini's rate limit hit. Wait a moment and try again.");
+          setError("Gemini's rate limit hit. Wait a moment, or switch models in Settings → AI Settings.");
         else setError(msg);
       } finally {
         setAiTyping(false);

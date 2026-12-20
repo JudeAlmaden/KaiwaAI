@@ -1,6 +1,12 @@
 import type { KaiResponse } from "../types";
 import { normalizeCorrection } from "../types";
-import { getModel, getMaxOutputTokens, getAutoFallback, modelFallbackOrder } from "../model-config";
+import {
+  getAutoFallback,
+  getMaxOutputTokens,
+  endpointFallbackOrder,
+  isModelRateLimited,
+  markModelRateLimited,
+} from "../model-config";
 import { getGroqApiKey, callGroqJson, DEFAULT_GROQ_MODEL } from "../groq/client";
 import { keysForRequest, hasAnyKey } from "../api-keys";
 import {
@@ -106,13 +112,18 @@ async function executeKaiTurn(
     },
   });
 
-  // Models to attempt: just the chosen one, or the full fallback chain.
-  const models = getAutoFallback() ? modelFallbackOrder() : [getModel()];
+  // Models to attempt: chosen chat model (or default), plus fallback chain if enabled.
+  const models = endpointFallbackOrder("chat");
 
   let lastError: Error = new Error("Request failed.");
 
   for (const model of models) {
     for (const key of keys) {
+      const keyHint = key.slice(-6);
+      if (models.length > 1 && isModelRateLimited(model, keyHint)) {
+        lastError = new Error("RATE_LIMIT");
+        continue;
+      }
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
         {
@@ -162,11 +173,14 @@ async function executeKaiTurn(
 
       const body = await res.text();
       if (res.status === 429) {
+        markModelRateLimited(model, keyHint);
         lastError = new Error("RATE_LIMIT");
         continue;
       }
-      if (res.status === 400 || res.status === 403) throw new Error("BAD_API_KEY");
-      if (res.status === 404 || res.status === 500 || res.status === 503) {
+      if (res.status === 403 || (res.status === 400 && /api[_ ]?key/i.test(body))) {
+        throw new Error("BAD_API_KEY");
+      }
+      if (res.status === 400 || res.status === 404 || res.status === 500 || res.status === 503) {
         lastError = new Error(`Gemini error ${res.status}`);
         break;
       }
