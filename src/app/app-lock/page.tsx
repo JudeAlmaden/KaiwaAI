@@ -9,11 +9,10 @@ import { getUnlockStatus, grantUnlock } from '@/lib/app-blocker-unlock';
 import { FALLBACK_OFFLINE_CARDS, FALLBACK_OFFLINE_KANJI_CARDS } from '@/lib/fallback-cards';
 import Kai from '@/app/Kai';
 import ReviewCard, { Card } from '@/app/(app)/review/ReviewCard';
+import { GlyphPreload, cardGlyphs } from '@/app/(app)/review/components/GlyphPreload';
 import OfflineBanner from '@/components/OfflineBanner';
 import { getLearningConfig } from '@/lib/learning-config';
 import { resolveShowFurigana } from '@/lib/review/furigana';
-import type { ComponentContext } from '@/lib/kanji-mnemonic/types';
-import { saveKanjiMnemonicClient } from '@/lib/kanji-mnemonic/save-client';
 
 type InitResult =
   | { kind: 'session' }
@@ -119,8 +118,6 @@ export default function StandaloneAppLockPage() {
   const [gradedIds, setGradedIds] = useState<Set<string>>(new Set());
   const [failedCardIds, setFailedCardIds] = useState<Set<string>>(new Set());
   const [furiganaMode, setFuriganaMode] = useState<BlockerFuriganaMode>('always');
-  const [showHint, setShowHint] = useState(false);
-  const [generatingMnemonic, setGeneratingMnemonic] = useState(false);
   const [emergencyCountdown, setEmergencyCountdown] = useState<number | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
   const [emergencyUsedToday, setEmergencyUsedToday] = useState<boolean>(() => {
@@ -165,53 +162,6 @@ export default function StandaloneAppLockPage() {
 
     router.replace('/home');
   }, [router, isWeb]);
-
-  const handleGenerateMnemonic = useCallback(async (
-    kanji: {
-      character: string;
-      meanings: string[];
-      primitives?: string[];
-      components?: ComponentContext[];
-      heisigKeyword?: string | null;
-      heisigNumber?: number | null;
-    },
-    isRegenerate: boolean
-  ) => {
-    if (isRegenerate) {
-      const confirmed = window.confirm(
-        "⚠️ Are you sure you want to regenerate the mnemonic?\n\nThis will replace the existing mnemonic with a new one."
-      );
-      if (!confirmed) return;
-    }
-
-    setGeneratingMnemonic(true);
-    try {
-      const { generateKanjiMnemonicClient } = await import("@/lib/kanji-mnemonic-client");
-      const mnemonic = await generateKanjiMnemonicClient({
-        character: kanji.character,
-        meanings: kanji.meanings,
-        primitives: kanji.primitives,
-        components: kanji.components,
-        heisigKeyword: kanji.heisigKeyword,
-        heisigNumber: kanji.heisigNumber,
-      });
-
-      await saveKanjiMnemonicClient(kanji.character, mnemonic);
-
-      setCards(prev => {
-        const updated = [...prev];
-        if (updated[currentIndex]) {
-          updated[currentIndex] = { ...updated[currentIndex], mnemonic };
-        }
-        return updated;
-      });
-      setShowHint(true);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setGeneratingMnemonic(false);
-    }
-  }, [currentIndex]);
 
   const fetchCards = useCallback(async (
     reviewType: 'vocabulary' | 'kanji' | 'mixed',
@@ -724,6 +674,9 @@ export default function StandaloneAppLockPage() {
       </div>
 
       <main className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-4 max-w-md mx-auto w-full">
+        <GlyphPreload
+          chars={cards.slice(currentIndex + 1, currentIndex + 4).flatMap(cardGlyphs)}
+        />
         <ReviewCard
           key={`${currentCard.id}-${cardEpoch}`}
           card={currentCard}
@@ -733,30 +686,6 @@ export default function StandaloneAppLockPage() {
           showFurigana={resolveShowFurigana(furiganaMode, currentCard)}
           onFlip={() => setFlipped(!flipped)}
           onGrade={(g) => handleGrade(g)}
-          showHint={showHint}
-          generatingMnemonic={generatingMnemonic}
-          onToggleHint={() => {
-            if (showHint && currentCard.mnemonic) {
-              setShowHint(false);
-            } else {
-              setShowHint(!showHint);
-            }
-          }}
-          onGenerateMnemonic={(isRegen) => {
-            if (currentCard.character) {
-              handleGenerateMnemonic(
-                {
-                  character: currentCard.character,
-                  meanings: currentCard.meanings || [],
-                  primitives: currentCard.primitives,
-                  components: currentCard.components,
-                  heisigKeyword: currentCard.heisigKeyword,
-                  heisigNumber: currentCard.heisigNumber,
-                },
-                isRegen
-              );
-            }
-          }}
         />
         <div className="flex flex-col items-center gap-2">
           <button

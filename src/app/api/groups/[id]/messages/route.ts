@@ -214,6 +214,7 @@ export async function POST(
     select: {
       kind: true,
       apiKeyEnc: true,
+      owner: { select: { aiSettings: true } },
       members: {
         where: { kind: "persona" },
         include: {
@@ -363,6 +364,7 @@ export async function POST(
         transcript: renderTranscript(turns),
         level: user.level,
         memories: userMemories.map((m) => m.content),
+        aiSettings: group?.owner?.aiSettings,
       });
       if (r && r.reply) {
         const saved = await prisma.message.create({

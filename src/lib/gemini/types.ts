@@ -1,11 +1,19 @@
 import type { Mood } from "../mood";
 
+export type RecallItem = {
+  sourceType: "correction" | "flashcard" | "memory" | "self_story" | "summary";
+  content: string;
+  score: number;
+};
+
 export type PromptContext = {
   level: string;
   reinforce: string[];
   newWordBudget: number;
   knownCount: number;
   memories: string[];
+  selfStories?: string[];
+  recalled?: RecallItem[];
   recentTurns: { role: "kai" | "user"; content: string }[];
   mood?: Mood;
   hoursSinceUserReply?: number;

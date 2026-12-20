@@ -1,5 +1,5 @@
 import { hasAnyKey, keysForRequest } from "../api-keys";
-import { getAutoFallback, getModel, modelFallbackOrder } from "../model-config";
+import { endpointFallbackOrder } from "../model-config";
 import type { KanjiMnemonicInput } from "./types";
 
 /** Generate memorable mnemonics for multiple kanji using AI. Returns a map
@@ -9,7 +9,7 @@ export async function generateKanjiMnemonics(
 ): Promise<Record<string, string>> {
   if (!hasAnyKey()) throw new Error("NO_API_KEY");
   const keys = keysForRequest();
-  const models = getAutoFallback() ? modelFallbackOrder() : [getModel()];
+  const models = endpointFallbackOrder("mnemonics");
 
   const kanjiDescriptions = kanjiList
     .map(

@@ -25,6 +25,9 @@ model User {
   // server-side features (scheduled messages, background summaries). Null = the
   // key stays client-side only (default BYOK behavior).
   geminiKeyEnc       String?
+  // Synced AI model preferences (JSON: defaultModel, overrides, maxOutputTokens,
+  // autoFallback, autoMemory). Null = use client defaults.
+  aiSettings         String?
   // learning prefs
   maxNewWords        Int       @default(1)
   level              String    @default("N5")
@@ -85,6 +88,26 @@ model User {
   duelEntriesContributed  VocabDuelEntry[]
   duelProgress            VocabDuelProgress[]
   duelReviewLogs          VocabDuelReviewLog[]
+
+  // ── Chat Recall (pgvector RAG) ──
+  userEmbeddings UserEmbedding[]
+}
+
+model UserEmbedding {
+  id         String                       @id @default(cuid())
+  userId     String
+  sourceType String // correction | flashcard | memory | self_story | summary
+  sourceId   String
+  content    String
+  embedding  Unsupported("vector(768)")?
+  personaId  String?
+  chatId     String?
+  updatedAt  DateTime                     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId])
+  @@index([userId])
 }
 
 // A reusable AI character. Kai ships as a built-in (seeded with a null userId);

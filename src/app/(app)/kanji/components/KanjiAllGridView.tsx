@@ -44,6 +44,9 @@ export default function KanjiAllGridView({
       {kanjiList.map((k) => (
         <div
           key={k.id}
+          role="button"
+          tabIndex={0}
+          aria-label={`Open kanji ${k.character}`}
           onClick={() =>
             onSelectKanji({
               character: k.character,
@@ -58,7 +61,24 @@ export default function KanjiAllGridView({
               masteryPercent: k.masteryPercent,
             })
           }
-          className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer overflow-hidden aspect-[4/5]"
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              onSelectKanji({
+                character: k.character,
+                heisigNumber: k.heisigNumber,
+                keyword: k.heisigKeyword,
+                meanings: k.meanings,
+                readingsOn: k.readingsOn,
+                readingsKun: k.readingsKun,
+                strokes: k.strokes,
+                primitives: k.primitives,
+                status: k.learningStatus,
+                masteryPercent: k.masteryPercent,
+              });
+            }
+          }}
+          className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-ai/50 hover:shadow-md cursor-pointer overflow-hidden aspect-[4/5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
         >
           {/* Top Row: Frame # + Delete action */}
           <div className="flex items-center justify-between text-xs">
@@ -73,12 +93,14 @@ export default function KanjiAllGridView({
             )}
 
             <button
+              type="button"
               onClick={(ev) => {
                 ev.stopPropagation();
                 onDeleteKanji(k.character);
               }}
-              className="opacity-0 group-hover:opacity-100 p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10 transition-opacity"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-muted hover:text-rose-500 text-xs rounded hover:bg-rose-500/10 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ai/60"
               title={`Delete ${k.character}`}
+              aria-label={`Delete kanji ${k.character}`}
             >
               🗑️
             </button>

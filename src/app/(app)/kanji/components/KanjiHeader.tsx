@@ -6,6 +6,7 @@ interface KanjiHeaderProps {
   activeFolder: Folder | null;
   totalKanji: number;
   masteredPct: number;
+  loading?: boolean;
   onOpenNewFolder: () => void;
   onOpenAddKanji: () => void;
   onStudyLesson: () => void;
@@ -15,6 +16,7 @@ export default function KanjiHeader({
   activeFolder,
   totalKanji,
   masteredPct,
+  loading = false,
   onOpenNewFolder,
   onOpenAddKanji,
   onStudyLesson,
@@ -34,11 +36,20 @@ export default function KanjiHeader({
                 </span>
               )}
             </div>
-            <p className="text-xs text-muted mt-0.5">
-              {activeFolder
-                ? `${activeFolder.entries.length} characters in this lesson`
-                : `${totalKanji} kanji collected · ${masteredPct}% mastered`}
-            </p>
+            {loading && !activeFolder ? (
+              <p
+                className="mt-0.5 text-xs text-muted animate-pulse motion-reduce:animate-none"
+                role="status"
+              >
+                Loading your kanji…
+              </p>
+            ) : (
+              <p className="text-xs text-muted mt-0.5">
+                {activeFolder
+                  ? `${activeFolder.entries.length} characters in this lesson`
+                  : `${totalKanji} kanji collected · ${masteredPct}% mastered`}
+              </p>
+            )}
           </div>
         </div>
 
@@ -46,16 +57,20 @@ export default function KanjiHeader({
         <div className="flex items-center gap-2.5">
           {!activeFolder && (
             <button
+              type="button"
               onClick={onOpenNewFolder}
-              className="rounded-xl border border-border/90 bg-card px-3.5 py-2 text-xs font-semibold text-fg hover:border-indigo-ai/50 hover:text-indigo-ai transition-all"
+              disabled={loading}
+              className="rounded-xl border border-border/90 bg-card px-3.5 py-2 text-xs font-semibold text-fg hover:border-indigo-ai/50 hover:text-indigo-ai transition-all disabled:pointer-events-none disabled:opacity-60"
             >
               + New Folder
             </button>
           )}
 
           <button
+            type="button"
             onClick={onOpenAddKanji}
-            className="rounded-xl bg-indigo-ai px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-ai/90 transition-all"
+            disabled={loading}
+            className="rounded-xl bg-indigo-ai px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-ai/90 transition-all disabled:pointer-events-none disabled:opacity-60"
           >
             ＋ Add Kanji
           </button>

@@ -14,12 +14,12 @@ object NetworkUtils {
      * Performs a GET request with the given cookie and returns the response body,
      * or null on any failure.
      */
-    fun get(url: String, sessionCookie: String): String? {
+    fun get(url: String, sessionCookie: String, timeoutMs: Int = 15000): String? {
         return try {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 15000
-                readTimeout = 15000
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 setRequestProperty("Cookie", sessionCookie)
             }
             try {
@@ -38,12 +38,12 @@ object NetworkUtils {
      * Performs a JSON POST request with the given cookie and returns the response body,
      * or null on any failure.
      */
-    fun post(url: String, body: String, sessionCookie: String): String? {
+    fun post(url: String, body: String, sessionCookie: String, timeoutMs: Int = 15000): String? {
         return try {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 15000
-                readTimeout = 15000
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Cookie", sessionCookie)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   listKeys,
   addKey,
@@ -9,9 +9,19 @@ import {
   setActiveIndex,
   isValidKeyFormat,
   validateApiKey,
+  keysForRequest,
   type ApiKeyEntry,
 } from "@/lib/api-keys";
-import { Key, ArrowsClockwise, Check, Trash, Plus, Lock } from "@phosphor-icons/react";
+import {
+  Key,
+  ArrowsClockwise,
+  Check,
+  Trash,
+  Plus,
+  Lock,
+  Cloud,
+  ShieldCheck,
+} from "@phosphor-icons/react";
 
 function mask(key: string) {
   if (key.length <= 8) return "••••";
@@ -26,6 +36,17 @@ export default function ApiKeyCard() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Server Key & Account Sync state
+  const [stored, setStored] = useState<boolean | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/settings/server-key")
+      .then((r) => r.json())
+      .then((d) => setStored(Boolean(d.stored)))
+      .catch(() => setStored(false));
+  }, []);
 
   function refresh() {
     setKeys(listKeys());
@@ -70,11 +91,11 @@ export default function ApiKeyCard() {
     try {
       const res = await fetch("/api/settings/server-key?sync=true");
       const data = await res.json();
-      
+
       if (res.ok && data.keys && data.keys.length > 0) {
         let addedCount = 0;
         data.keys.forEach((k: string, idx: number) => {
-          if (!keys.some(existing => existing.key === k)) {
+          if (!keys.some((existing) => existing.key === k)) {
             addKey(k, `Synced Key ${idx + 1}`);
             addedCount++;
           }
@@ -93,6 +114,51 @@ export default function ApiKeyCard() {
       setError("Failed to sync keys.");
     }
     setIsSyncing(false);
+  }
+
+  async function enableServerSync() {
+    setError("");
+    setSuccess("");
+    const currentKeys = keysForRequest();
+    if (currentKeys.length === 0) {
+      setError("Add a Personal API key above first.");
+      return;
+    }
+    setSyncBusy(true);
+    try {
+      const res = await fetch("/api/settings/server-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys: currentKeys }),
+      });
+      if (res.ok) {
+        setStored(true);
+        setSuccess("Server sync enabled! Your keys are safely encrypted.");
+        setTimeout(() => setSuccess(""), 4000);
+      } else {
+        setError("Couldn't store key on server.");
+      }
+    } catch {
+      setError("Network error while enabling server key.");
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function disableServerSync() {
+    setSyncBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await fetch("/api/settings/server-key", { method: "DELETE" });
+      setStored(false);
+      setSuccess("Server sync disabled.");
+      setTimeout(() => setSuccess(""), 4000);
+    } catch {
+      setError("Failed to disable server key.");
+    } finally {
+      setSyncBusy(false);
+    }
   }
 
   function choose(index: number) {
@@ -114,8 +180,12 @@ export default function ApiKeyCard() {
             <Key size={20} />
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-base font-bold text-foreground">Gemini API Keys</h2>
-            <p className="text-xs text-muted truncate">Stored locally on your device.</p>
+            <h2 className="font-display text-base font-bold text-foreground">
+              Gemini API Keys
+            </h2>
+            <p className="text-xs text-muted truncate">
+              Stored locally on your device.
+            </p>
           </div>
         </div>
 
@@ -141,7 +211,9 @@ export default function ApiKeyCard() {
             <li
               key={i}
               className={`flex items-center justify-between gap-3 rounded-2xl border-2 p-3 transition ${
-                active === i ? "border-indigo-ai bg-indigo-ai/5" : "border-border bg-background"
+                active === i
+                  ? "border-indigo-ai bg-indigo-ai/5"
+                  : "border-border bg-background"
               }`}
             >
               <button
@@ -150,14 +222,20 @@ export default function ApiKeyCard() {
               >
                 <span
                   className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    active === i ? "border-indigo-ai bg-indigo-ai text-white" : "border-border"
+                    active === i
+                      ? "border-indigo-ai bg-indigo-ai text-white"
+                      : "border-border"
                   }`}
                 >
                   {active === i && <Check size={10} weight="bold" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display font-bold text-xs text-foreground truncate">{k.label || `Key ${i + 1}`}</p>
-                  <code className="font-mono text-[11px] text-muted truncate block">{mask(k.key)}</code>
+                  <p className="font-display font-bold text-xs text-foreground truncate">
+                    {k.label || `Key ${i + 1}`}
+                  </p>
+                  <code className="font-mono text-[11px] text-muted truncate block">
+                    {mask(k.key)}
+                  </code>
                 </div>
               </button>
 
@@ -175,7 +253,9 @@ export default function ApiKeyCard() {
                       ? "opacity-30 cursor-not-allowed text-muted"
                       : "text-muted hover:text-rose-500 hover:bg-rose-500/10"
                   }`}
-                  title={keys.length === 1 ? "Minimum 1 key required" : "Remove key"}
+                  title={
+                    keys.length === 1 ? "Minimum 1 key required" : "Remove key"
+                  }
                 >
                   <Trash size={15} />
                 </button>
@@ -239,9 +319,81 @@ export default function ApiKeyCard() {
           disabled={isSyncing}
           className="text-[11px] font-bold text-muted hover:text-foreground flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50"
         >
-          <ArrowsClockwise size={12} className={isSyncing ? "animate-spin" : ""} />
+          <ArrowsClockwise
+            size={12}
+            className={isSyncing ? "animate-spin" : ""}
+          />
           <span>{isSyncing ? "Syncing..." : "Sync from Account"}</span>
         </button>
+      </div>
+
+      {/* Server Key & Account Sync Section */}
+      <div className="pt-4 border-t-2 border-border space-y-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-indigo-ai/10 text-indigo-ai flex items-center justify-center font-bold shrink-0">
+              <Cloud size={18} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display text-sm font-bold text-foreground">
+                Server Key &amp; Account Sync
+              </h3>
+              <p className="text-xs text-muted">
+                Sync keys across devices &amp; enable background features.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Toggle server key sync"
+            onClick={() => {
+              if (syncBusy) return;
+              if (stored) void disableServerSync();
+              else void enableServerSync();
+            }}
+            disabled={syncBusy}
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+              stored ? "bg-indigo-ai" : "bg-muted/30"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                stored ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-muted font-medium">
+          <div className="flex items-center gap-2">
+            <Check size={14} className="text-indigo-ai shrink-0" />
+            <span>Multi-device key sync</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Check size={14} className="text-indigo-ai shrink-0" />
+            <span>AI Personas in group chats</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Check size={14} className="text-indigo-ai shrink-0" />
+            <span>Scheduled Kai messages</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Check size={14} className="text-indigo-ai shrink-0" />
+            <span>Background session prep</span>
+          </div>
+        </div>
+
+        {syncBusy && (
+          <p className="text-xs text-muted font-medium animate-pulse">
+            Updating sync settings...
+          </p>
+        )}
+
+        <div className="text-[11px] text-muted flex items-center gap-1.5">
+          <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
+          <span>Encrypted using AES-256-GCM before saving to account.</span>
+        </div>
       </div>
     </section>
   );

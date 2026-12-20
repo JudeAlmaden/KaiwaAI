@@ -341,9 +341,6 @@ export default function ReviewClient() {
       flipped={queue.flipped}
       setFlipped={queue.setFlipped}
       cardEpoch={queue.cardEpoch}
-      showHint={queue.showHint}
-      setShowHint={queue.setShowHint}
-      generatingMnemonic={queue.generatingMnemonic}
       furiganaMode={furiganaMode}
       onGrade={queue.grade}
       onClose={() => {
@@ -354,8 +351,6 @@ export default function ReviewClient() {
           setPhase("setup");
         }
       }}
-      onShowHint={queue.handleShowHint}
-      onGenerateMnemonic={queue.handleGenerateMnemonic}
     />
   );
 }

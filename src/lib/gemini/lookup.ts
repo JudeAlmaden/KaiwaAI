@@ -1,5 +1,5 @@
 import { hasAnyKey, keysForRequest } from "../api-keys";
-import { getAutoFallback, UTILITY_DEFAULT_MODEL, utilityFallbackOrder } from "../model-config";
+import { endpointFallbackOrder } from "../model-config";
 import type { LookupResult } from "./types";
 
 const LOOKUP_SCHEMA = {
@@ -23,7 +23,7 @@ export async function lookupWord(
 ): Promise<LookupResult> {
   if (!hasAnyKey()) throw new Error("NO_API_KEY");
   const keys = keysForRequest();
-  const models = getAutoFallback() ? utilityFallbackOrder() : [UTILITY_DEFAULT_MODEL];
+  const models = endpointFallbackOrder("lookup");
 
   const contextHint = context 
     ? `\n\nContext: "${context}"` 
@@ -125,7 +125,7 @@ export async function mergeMeanings(
 ): Promise<string> {
   if (!hasAnyKey()) throw new Error("NO_API_KEY");
   const keys = keysForRequest();
-  const models = getAutoFallback() ? utilityFallbackOrder() : [UTILITY_DEFAULT_MODEL];
+  const models = endpointFallbackOrder("lookup");
 
   const prompt = `You are a Japanese dictionary editor. The word "${word}" has these two meanings:
 

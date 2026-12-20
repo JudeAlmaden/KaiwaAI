@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AddKanjiModal from "./AddKanjiModal";
 import KanjiCoverageGrid from "./KanjiCoverageGrid";
 import { useKanjiLibrary } from "./useKanjiLibrary";
 import { useKanjiView } from "./useKanjiView";
+import {
+  loadKanjiViewPrefs,
+  resolveKanjiLoadState,
+  saveKanjiViewPrefs,
+} from "./kanjiClientState";
 import type { FilterMode, Folder, ViewMode } from "./types";
 
 import KanjiHeader from "./components/KanjiHeader";
@@ -17,6 +22,10 @@ import KanjiDetailModal, { type KanjiDetailData } from "./components/KanjiDetail
 import CreateFolderModal from "./components/CreateFolderModal";
 import EditFolderModal from "./components/EditFolderModal";
 import ImageLightbox from "./components/ImageLightbox";
+import { KanjiStudioSkeleton } from "./components/KanjiStudioSkeleton";
+import { KanjiErrorState } from "./components/KanjiErrorState";
+
+const SKELETON_DELAY_MS = 150;
 
 export default function KanjiClient() {
   const router = useRouter();
@@ -26,17 +35,41 @@ export default function KanjiClient() {
     setFolders,
     allKanji,
     setAllKanji,
+    loading,
+    error,
     loadFolders,
     loadData,
   } = useKanjiLibrary();
 
-  const [viewMode, setViewMode] = useState<ViewMode>("folders");
+  // Start from the last view, sort and filter the user picked.
+  const [initialPrefs] = useState(() => loadKanjiViewPrefs());
+  const [viewMode, setViewMode] = useState<ViewMode>(initialPrefs.viewMode);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [folderSortBy, setFolderSortBy] = useState<"lesson" | "count" | "completion" | "recent">("lesson");
-  const [kanjiSortBy, setKanjiSortBy] = useState<"heisig" | "strokes" | "mastery" | "recent">("heisig");
-  const [kanjiFilter, setKanjiFilter] = useState<FilterMode>("All");
+  const [folderSortBy, setFolderSortBy] = useState(initialPrefs.folderSortBy);
+  const [kanjiSortBy, setKanjiSortBy] = useState(initialPrefs.kanjiSortBy);
+  const [kanjiFilter, setKanjiFilter] = useState<FilterMode>(initialPrefs.kanjiFilter);
   const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>("all");
+
+  // Persist the view, sort and filter so a reload keeps the user's place.
+  useEffect(() => {
+    saveKanjiViewPrefs({ viewMode, kanjiSortBy, folderSortBy, kanjiFilter });
+  }, [viewMode, kanjiSortBy, folderSortBy, kanjiFilter]);
+
+  // Show the skeleton only if loading takes long enough to notice, so a fast
+  // cached reply does not flash a placeholder.
+  const hasData = folders.length > 0 || allKanji.length > 0;
+  const loadStatus = resolveKanjiLoadState({ loading, hasData, error });
+  const [showSkeleton, setShowSkeleton] = useState(false);
+  useEffect(() => {
+    if (loadStatus !== "skeleton") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [loadStatus]);
 
   // Selected Kanji for Detail Modal
   const [selectedKanji, setSelectedKanji] = useState<KanjiDetailData | null>(null);
@@ -225,6 +258,8 @@ export default function KanjiClient() {
     }
   };
 
+  const headerLoading = loadStatus === "skeleton" || loadStatus === "refreshing";
+
   return (
     <div className="flex flex-1 flex-col min-w-0 max-w-full overflow-x-hidden">
       {/* ── TOP HEADER ── */}
@@ -232,6 +267,7 @@ export default function KanjiClient() {
         activeFolder={activeFolder}
         totalKanji={stats.total}
         masteredPct={stats.pct}
+        loading={headerLoading}
         onOpenNewFolder={() => setIsNewFolderModalOpen(true)}
         onOpenAddKanji={() => {
           setAddModalFolderId(activeFolder ? activeFolder.id : null);
@@ -253,6 +289,7 @@ export default function KanjiClient() {
         viewMode={viewMode}
         folders={folders}
         allKanjiCount={allKanji.length}
+        loading={headerLoading}
         search={search}
         kanjiFilter={kanjiFilter}
         selectedFolderFilter={selectedFolderFilter}
@@ -278,40 +315,76 @@ export default function KanjiClient() {
       {/* ── MAIN CONTENT CANVAS ── */}
       <div className="flex-1 px-5 py-6 sm:px-8">
         <div className="mx-auto w-full max-w-5xl">
-          {activeFolder ? (
-            <KanjiFolderDetailView
-              activeFolder={activeFolder}
-              entries={activeFolderEntries}
-              onOpenEdit={handleOpenEditFolder}
-              onDeleteFolder={handleDeleteFolder}
-              onSelectKanji={setSelectedKanji}
-              onRemoveKanjiFromFolder={handleRemoveKanjiFromFolder}
-              onDeleteKanji={handleDeleteKanji}
-              onAddKanjiClick={() => {
-                setAddModalFolderId(activeFolder.id);
-                setIsAddModalOpen(true);
-              }}
-              onPreviewImage={setLightboxImage}
-            />
-          ) : viewMode === "coverage" ? (
-            <KanjiCoverageGrid />
-          ) : viewMode === "all" ? (
-            <KanjiAllGridView
-              kanjiList={filteredAllKanji}
-              search={search}
-              filter={kanjiFilter}
-              onSelectKanji={setSelectedKanji}
-              onDeleteKanji={handleDeleteKanji}
-              onAddClick={() => setIsAddModalOpen(true)}
-            />
+          {loadStatus === "skeleton" ? (
+            showSkeleton ? (
+              <KanjiStudioSkeleton variant={viewMode === "all" ? "kanji" : "folders"} />
+            ) : (
+              <div className="min-h-[240px]" aria-hidden="true" />
+            )
+          ) : loadStatus === "error" ? (
+            <KanjiErrorState onRetry={() => void loadData()} retrying={loading} />
           ) : (
-            <KanjiFoldersGridView
-              folders={filteredFolders}
-              onSelectFolder={setSelectedFolderId}
-              onOpenEdit={handleOpenEditFolder}
-              onDeleteFolder={handleDeleteFolder}
-              onCreateFolderClick={() => setIsNewFolderModalOpen(true)}
-            />
+            <>
+              {loadStatus === "refreshing" && (
+                <div
+                  role="status"
+                  className="mb-4 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-semibold text-muted"
+                >
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-ai motion-reduce:animate-none" />
+                  Updating…
+                </div>
+              )}
+              {error && hasData && (
+                <div
+                  role="alert"
+                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-fg"
+                >
+                  <span>Some kanji data could not refresh.</span>
+                  <button
+                    type="button"
+                    onClick={() => void loadData()}
+                    className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-semibold transition-all hover:border-indigo-ai/60"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {activeFolder ? (
+                <KanjiFolderDetailView
+                  activeFolder={activeFolder}
+                  entries={activeFolderEntries}
+                  onOpenEdit={handleOpenEditFolder}
+                  onDeleteFolder={handleDeleteFolder}
+                  onSelectKanji={setSelectedKanji}
+                  onRemoveKanjiFromFolder={handleRemoveKanjiFromFolder}
+                  onDeleteKanji={handleDeleteKanji}
+                  onAddKanjiClick={() => {
+                    setAddModalFolderId(activeFolder.id);
+                    setIsAddModalOpen(true);
+                  }}
+                  onPreviewImage={setLightboxImage}
+                />
+              ) : viewMode === "coverage" ? (
+                <KanjiCoverageGrid />
+              ) : viewMode === "all" ? (
+                <KanjiAllGridView
+                  kanjiList={filteredAllKanji}
+                  search={search}
+                  filter={kanjiFilter}
+                  onSelectKanji={setSelectedKanji}
+                  onDeleteKanji={handleDeleteKanji}
+                  onAddClick={() => setIsAddModalOpen(true)}
+                />
+              ) : (
+                <KanjiFoldersGridView
+                  folders={filteredFolders}
+                  onSelectFolder={setSelectedFolderId}
+                  onOpenEdit={handleOpenEditFolder}
+                  onDeleteFolder={handleDeleteFolder}
+                  onCreateFolderClick={() => setIsNewFolderModalOpen(true)}
+                />
+              )}
+            </>
           )}
         </div>
       </div>

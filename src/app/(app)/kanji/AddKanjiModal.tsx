@@ -6,7 +6,8 @@ import Link from "next/link";
 import { generateKanjiMnemonicClient } from "@/lib/kanji-mnemonic-client";
 import type { ComponentContext } from "@/lib/kanji-mnemonic/types";
 import { normalizeKanjiCharacter } from "@/lib/kanji-input";
-import { MODELS, getMnemonicModel, setMnemonicModel } from "@/lib/model-config";
+import { getMnemonicModel, setMnemonicModel } from "@/lib/model-config";
+import { useAvailableModels } from "@/lib/use-available-models";
 
 type KanjiGroup = {
   id: string;
@@ -50,6 +51,7 @@ export default function AddKanjiModal({
   const [isCreatingNewGroup, setIsCreatingNewGroup] = useState(false);
   const [showRtkEditor, setShowRtkEditor] = useState(false);
   const [addAnother, setAddAnother] = useState(false);
+  const { models } = useAvailableModels();
   const [mnemonicModel, setMnemonicModelState] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -493,7 +495,7 @@ export default function AddKanjiModal({
                       disabled={generatingMnemonic}
                       className="h-7 max-w-[9.5rem] rounded-full border border-border bg-card px-2 text-[10px] font-bold text-muted outline-none transition-all focus:border-indigo-ai disabled:opacity-50"
                     >
-                      {MODELS.map((m) => (
+                      {models.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.label.replace("Gemini ", "")}
                         </option>
